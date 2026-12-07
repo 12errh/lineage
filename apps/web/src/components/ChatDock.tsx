@@ -59,21 +59,46 @@ export default function ChatDock() {
   // callbacks. Keep the expensive glass blur off for the morph window, then restore it.
   const [morphing, setMorphing] = useState(false);
   const exitSurface = useRef<HTMLElement | null>(null);
-  useLayoutEffect(() => {
+  const settleTimer = useRef(0);
+  const holdSurface = (ms: number) => {
     setMorphing(true);
+    window.clearTimeout(settleTimer.current);
+    settleTimer.current = window.setTimeout(() => {
+      setMorphing(false);
+      exitSurface.current?.classList.remove("surface-animating");
+      exitSurface.current = null;
+    }, ms);
+  };
+  useLayoutEffect(() => {
     // AnimatePresence freezes the exiting panel with its previous className, so the
     // class prop alone never reaches the closing surface. Mark the live node directly.
     if (!chat) {
       const el = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Chat"]');
       if (el) { exitSurface.current = el; el.classList.add("surface-animating"); }
     }
-    const timer = window.setTimeout(() => {
-      setMorphing(false);
-      exitSurface.current?.classList.remove("surface-animating");
-      exitSurface.current = null;
-    }, 520);
-    return () => window.clearTimeout(timer);
+    holdSurface(520);
+    return () => window.clearTimeout(settleTimer.current);
   }, [chat]);
+  // The dock glides to a new column when the workspace tab changes; keep the glass
+  // blur off during the slide so the horizontal motion stays composited.
+  const firstView = useRef(true);
+  useEffect(() => {
+    if (firstView.current) { firstView.current = false; return; }
+    holdSurface(440);
+  }, [view]);
+  const [shift, setShift] = useState(0);
+  useEffect(() => {
+    const place = () => {
+      if (window.innerWidth < 1024) { setShift(0); return; }
+      const reserve = view === "history" ? 470 : view === "modules" ? 400 : 0;
+      const panel = 600;
+      const maxShift = Math.max(0, (window.innerWidth - panel) / 2 - 16);
+      setShift(-Math.min(reserve / 2, maxShift));
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [view]);
   const morph = morphing ? "surface-animating" : undefined;
   const scroll = () => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight; };
 
@@ -111,10 +136,9 @@ export default function ChatDock() {
     { k: "module", label: mod ?? "module", icon: Boxes, off: !mod },
   ];
   // Modules keeps a control strip along the bottom edge; lift the dock above it.
-  const right = view === "history" ? "lg:right-[470px]" : view === "modules" ? "bottom-20 lg:right-[400px]" : "lg:right-0";
-
   return (
-    <div className={cn("pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3", right, view === "modules" ? "bottom-20" : "bottom-4")}>
+    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-3">
+      <motion.div className="flex justify-center" animate={{ x: shift, y: view === "modules" ? -64 : 0 }} transition={SPRING}>
       <AnimatePresence mode="popLayout" initial={false}>
         {!chat ? (
           <motion.button key="pill" layoutId="dock" onClick={() => setChat(true)} transition={SPRING} style={{ borderRadius: 999 }}
@@ -177,6 +201,7 @@ export default function ChatDock() {
           </motion.div>
         )}
       </AnimatePresence>
+      </motion.div>
     </div>
   );
 }

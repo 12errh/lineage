@@ -103,10 +103,10 @@ export function RangeDialog() {
   return (
     <AnimatePresence>
       {range && (
-        <motion.div className="fixed inset-0 z-50 grid place-items-start justify-items-center overflow-y-auto bg-black/40 p-4 pt-[8vh]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
+        <motion.div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
           <motion.div ref={ref} role="dialog" aria-label="Range summary" initial={{ opacity: 0, scale: 0.96, y: -6 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.985, y: -4, transition: { duration: 0.12, ease: "easeOut" } }} transition={SPRING_FAST}
             {...surfaceMotion}
-            style={{ transformOrigin: "top center" }} className="material-thick shadow-pop w-full max-w-[640px] rounded-[18px] border-t border-white/40">
+            style={{ transformOrigin: "center" }} className="material-thick shadow-pop max-h-[calc(100dvh-2rem)] w-full max-w-[640px] overflow-y-auto rounded-[18px] border-t border-white/40">
             <div className="flex items-center justify-between px-5 pt-4">
               <div className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-control-lg bg-brand-soft text-brand"><Sparkles size={14} /></span><h2 className="text-[16px] font-semibold tracking-[-0.01em]">Summarize a range</h2></div>
               <IconButton label="Close" onClick={close}><X size={16} /></IconButton>
