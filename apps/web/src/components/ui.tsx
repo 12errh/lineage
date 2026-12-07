@@ -60,8 +60,12 @@ export function Tag({ tone = "neutral", children, className }: { tone?: "neutral
   return <span className={cn("inline-flex h-5 items-center gap-1 rounded-tag px-1.5 text-[12px] leading-none font-medium whitespace-nowrap", t, className)}>{children}</span>;
 }
 
-export function Avatar({ id, size = 20 }: { id: string; size?: number }) {
+export function Avatar({ id, src, size = 20 }: { id: string; src?: string; size?: number }) {
   const a = AUTHORS[id] ?? { name: id, email: "", hue: "#6b6b6b" };
+  const [broken, setBroken] = useState(false);
+  if (src && !broken) {
+    return <img src={src} alt={a.name} title={a.name} width={size} height={size} loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className="shrink-0 rounded-full object-cover ring-1 ring-black/10" style={{ width: size, height: size }} />;
+  }
   return (
     <span title={a.name} className="inline-flex shrink-0 items-center justify-center rounded-full text-[10px] font-semibold text-white" style={{ width: size, height: size, background: a.hue, fontSize: size * 0.42 }}>
       {a.name.split(" ").map((x) => x[0]).join("")}

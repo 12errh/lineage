@@ -81,6 +81,11 @@ export interface FileDiff {
   binary: boolean
 }
 
+export interface AvatarsResponse {
+  repoId: string
+  avatars: Record<string, string>
+}
+
 export interface CommitsResponse {
   repoId: string
   total: number

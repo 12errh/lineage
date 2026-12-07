@@ -43,7 +43,7 @@ function Graph({ commits, selected, animate }: { commits: Commit[]; selected: st
 const GraphM = memo(Graph);
 
 export function CommitList({ commits, loading, firstPaint }: { commits: Commit[]; loading: boolean; firstPaint: boolean }) {
-  const { sha, selectCommit, resetFilters } = useApp();
+  const { sha, selectCommit, resetFilters, avatars } = useApp();
   const listRef = useRef<HTMLDivElement>(null);
   const L = useMemo(() => layoutLanes(commits), [commits]);
   const w = PAD * 2 + (L.laneCount - 1) * LANE;
@@ -115,7 +115,7 @@ export function CommitList({ commits, loading, firstPaint }: { commits: Commit[]
                   {c.tag && <Tag tone="warn">{c.tag}</Tag>}
                 </div>
                 <div className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-ink-3">
-                  <Avatar id={c.author} size={14} />{(AUTHORS[c.author]?.name ?? c.author).split(" ")[0]}<span className="text-ink-4">·</span>{fmtAgo(c.daysAgo)}
+                  <Avatar id={c.author} src={avatars[(AUTHORS[c.author]?.name ?? c.author).toLowerCase()]} size={14} />{(AUTHORS[c.author]?.name ?? c.author).split(" ")[0]}<span className="text-ink-4">·</span>{fmtAgo(c.daysAgo)}
                 </div>
               </div>
               <div className="hidden shrink-0 items-center gap-3 text-right sm:flex">

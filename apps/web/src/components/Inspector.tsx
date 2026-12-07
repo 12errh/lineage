@@ -182,7 +182,7 @@ function Explain({ c }: { c: Commit }) {
 
 // ───────── Inspector ─────────
 export function Inspector() {
-  const { sha, selectCommit, file, setFile, bySha, details, loadDetail, authors } = useApp();
+  const { sha, selectCommit, file, setFile, bySha, details, loadDetail, authors, avatars } = useApp();
   const c = bySha[sha];
   const [tab, setTab] = useState<"explain" | "files">("explain");
   const { copied, copy } = useCopy();
@@ -213,7 +213,7 @@ export function Inspector() {
             </div>
             <h2 className="mt-3 text-[19px] leading-[26px] font-semibold tracking-[-0.02em] text-balance">{c.message}</h2>
             <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-3">
-              <Avatar id={c.author} size={18} /><span className="text-ink-2">{authors[c.author]?.name ?? c.author}</span><span className="text-ink-4">·</span>{fmtDate(c.daysAgo)}
+              <Avatar id={c.author} src={avatars[(authors[c.author]?.name ?? c.author).toLowerCase()]} size={18} /><span className="text-ink-2">{authors[c.author]?.name ?? c.author}</span><span className="text-ink-4">·</span>{fmtDate(c.daysAgo)}
             </div>
             {c.parents.length > 0 && (
               <div className="mt-3 flex items-center gap-1.5 text-[12.5px] text-ink-3">

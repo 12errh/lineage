@@ -45,7 +45,7 @@ function progressLabel(progress: RangeProgress): string {
 }
 
 export function RangeDialog() {
-  const { range, setRange, repo, commits, authors } = useApp();
+  const { range, setRange, repo, commits, authors, avatars } = useApp();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [state, setState] = useState<"idle" | "running" | "done" | "error">("idle");
@@ -146,7 +146,7 @@ export function RangeDialog() {
                     <Tag tone="brand"><Sparkles size={11} />{res.mode === "single-pass" ? "single pass" : `map-reduce · ${res.chunks} chunks`}</Tag>
                     <Tag>{res.aiMode === "ai" ? "AI" : "heuristic"}</Tag>
                     <Tag>{res.count} commits</Tag><Tag>{res.merges.length} merges</Tag>
-                    <span className="ml-1 flex -space-x-1">{res.authors.slice(0, 4).map((a) => <span key={a.email} className="rounded-full ring-2 ring-surface"><Avatar id={authorKey(a.email)} size={20} /></span>)}</span>
+                    <span className="ml-1 flex -space-x-1">{res.authors.slice(0, 4).map((a) => <span key={a.email} className="rounded-full ring-2 ring-surface"><Avatar id={authorKey(a.email)} src={avatars[a.email.toLowerCase()]} size={20} /></span>)}</span>
                     <span className="text-ink-3">{res.authors.slice(0, 3).map((a) => a.name.split(" ")[0]).join(", ")}</span>
                   </div>
                   <section>

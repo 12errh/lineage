@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { buildFacts, countDefaultBranch, type Facts } from '../core/gitFacts'
 import { pickaxeFirst } from '../core/pickaxe'
 import { buildModuleGraph } from '../core/moduleGraph'
+import { fetchAvatars } from '../core/avatars'
 import { buildSearchIndex, type SearchIndex } from '../core/search'
 import { findCoChanges, findHotspots, learningPath } from '../core/insights'
 import { mkdir, rm, stat } from 'node:fs/promises'
@@ -52,6 +53,7 @@ export class RepoStore {
   readonly #indexes = new Map<string, SearchIndex>()
   readonly #moduleGraphs = new Map<string, ModuleGraph>()
   readonly #insights = new Map<string, Insights>()
+  readonly #avatars = new Map<string, Record<string, string>>()
 
   repoDir(id: string): string {
     return join(config().cacheDir, 'repos', id)
@@ -125,6 +127,16 @@ export class RepoStore {
     const entry = this.#entries.get(repoId)
     if (!entry || entry.status !== 'ready') return undefined
     return pickaxeFirst(entry.dir, needle, branch)
+  }
+
+  async avatars(repoId: string): Promise<Record<string, string>> {
+    const cached = this.#avatars.get(repoId)
+    if (cached) return cached
+    const facts = await this.facts(repoId)
+    if (!facts) return {}
+    const map = await fetchAvatars(facts.repo.owner, facts.repo.name)
+    this.#avatars.set(repoId, map)
+    return map
   }
 
   async search(repoId: string, query: string, limit: number, combineWith: 'AND' | 'OR' = 'AND'): Promise<SearchHit[] | undefined> {
@@ -224,6 +236,7 @@ export class RepoStore {
     this.#indexes.delete(repoId)
     this.#moduleGraphs.delete(repoId)
     this.#insights.delete(repoId)
+    this.#avatars.delete(repoId)
 
     const onPhase = (event: PhaseEvent): void => {
       update(

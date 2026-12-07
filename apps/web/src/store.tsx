@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AUTHORS, BRANCHES, BY_SHA, COMMITS, type Commit } from "./lib/data";
 import { adaptCommits, type RepoSummary } from "./lib/adapt";
-import { getCommitDetail, getCommitDiff, getCommits, getHealth, getInsights, getModules } from "./lib/api";
+import { getAvatars, getCommitDetail, getCommitDiff, getCommits, getHealth, getInsights, getModules } from "./lib/api";
 import type { CommitDetail, FileDiff, InsightsResponse, ModuleGraphResponse } from "@raswar/shared";
 import type { Scope } from "./lib/ai";
 
@@ -22,6 +22,7 @@ interface Ctx {
   bySha: Record<string, Commit>;
   branches: string[];
   authors: typeof AUTHORS;
+  avatars: Record<string, string>;
   graph: GraphState;
   graphError: string | null;
   modules: ModuleGraphResponse | null;
@@ -75,6 +76,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [bySha, setBySha] = useState<Record<string, Commit>>(BY_SHA);
   const [branches, setBranches] = useState<string[]>(BRANCHES);
   const [authors, setAuthors] = useState<Ctx["authors"]>(AUTHORS);
+  const [avatars, setAvatars] = useState<Record<string, string>>({});
   const [graph, setGraph] = useState<GraphState>("idle");
   const [graphError, setGraphError] = useState<string | null>(null);
   const [modules, setModules] = useState<ModuleGraphResponse | null>(null);
@@ -183,6 +185,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .catch((error: unknown) => { setModulesState("error"); setModulesError(error instanceof Error ? error.message : "module graph unavailable"); })
       .finally(() => { modulesInflight.current = false; });
   }, [repo]);
+  useEffect(() => {
+    if (stage !== "workspace" || !repo) return;
+    let cancelled = false;
+    getAvatars(repo.id)
+      .then((data) => { if (!cancelled) setAvatars((prev) => ({ ...prev, ...data.avatars })); })
+      .catch(() => { /* initials stay */ });
+    return () => { cancelled = true; };
+  }, [stage, repo]);
+
   const loadInsights = useCallback((repoIdOverride?: string) => {
     const repoId = repoIdOverride ?? repo?.id;
     if (!repoId || insightsInflight.current) return;
@@ -219,6 +230,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSha("");
     setFile(null);
     setTotal(0);
+    setAvatars({});
     initialized.current = false;
   }, []);
 
@@ -261,7 +273,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [repo, stage, filters, flash]);
 
   const value = useMemo<Ctx>(() => ({
-    stage, setStage, repo, enterWorkspace, commits, total, bySha, branches, authors, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights,
+    stage, setStage, repo, enterWorkspace, commits, total, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights,
     view, setView, sha, selectCommit, file, setFile, mod, selectModule: setMod,
     details, patches, loadDetail, loadPatch,
     filters, setFilters: (f) => setF((p) => ({ ...p, ...f })), resetFilters: () => setF(NO_FILTERS),
@@ -269,7 +281,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     palette, setPalette, range, setRange, chat, setChat, scope,
     setScopeKind: (k) => setScopeKind(k === "module" && !mod ? "global" : k),
     llm, setLlm: (l) => setL((p) => ({ ...p, ...l })), runtime, settings, setSettings, toast, flash,
-  }), [stage, repo, enterWorkspace, commits, total, bySha, branches, authors, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [stage, repo, enterWorkspace, commits, total, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <C.Provider value={value}>{children}</C.Provider>;
 }

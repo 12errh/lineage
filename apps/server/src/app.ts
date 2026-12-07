@@ -5,6 +5,7 @@ import { repoRoutes } from './routes/repos'
 import { commitRoutes } from './routes/commits'
 import { searchRoutes } from './routes/search'
 import { moduleRoutes } from './routes/modules'
+import { avatarRoutes } from './routes/avatars'
 import { insightRoutes } from './routes/insights'
 import { settingsRoutes } from './routes/settings'
 import { explainRoutes } from './routes/explain'
@@ -26,6 +27,7 @@ export async function buildApp(options: FastifyServerOptions = {}): Promise<Fast
   await app.register(commitRoutes, { store })
   await app.register(searchRoutes, { store })
   await app.register(moduleRoutes, { store })
+  await app.register(avatarRoutes, { store })
   await app.register(insightRoutes, { store })
   await app.register(settingsRoutes)
   await app.register(explainRoutes, { store })

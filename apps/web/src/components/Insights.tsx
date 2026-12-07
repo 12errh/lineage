@@ -11,7 +11,7 @@ export default function Insights() {
     selectCommit, setView, selectModule,
     insights, insightsState, insightsError, loadInsights,
     modules: graph, modulesState, loadModules,
-    authors,
+    authors, avatars,
   } = useApp();
   const modules = graph?.modules ?? [];
   const hot = insights?.hotspots ?? [];
@@ -50,7 +50,7 @@ export default function Insights() {
                         <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-hover"><motion.div className="h-full rounded-full" style={{ background: `color-mix(in oklab, #e03a4b ${40 + (h.churn / maxChurn) * 60}%, #d6a600)` }} initial={{ width: 0 }} animate={{ width: `${(h.churn / maxChurn) * 100}%` }} transition={{ ...SPRING, delay: 0.15 + i * 0.05 }} /></div>
                       </div>
                       <div className="hidden w-14 text-right sm:block"><div className="text-[13px] font-semibold tabular-nums">{h.churn}</div><div className="text-[11px] text-ink-4">{h.commits} commits</div></div>
-                      <span className="flex -space-x-1">{h.authors.slice(0, 3).map((a) => <span key={a} className="rounded-full ring-2 ring-surface"><Avatar id={a} size={18} /></span>)}</span>
+                      <span className="flex -space-x-1">{h.authors.slice(0, 3).map((a) => <span key={a} className="rounded-full ring-2 ring-surface"><Avatar id={a} src={avatars[a.toLowerCase()]} size={18} /></span>)}</span>
                     </button>
                   </li>
                 ))}
@@ -97,7 +97,7 @@ export default function Insights() {
         </motion.section>
 
         <div className="mt-4 flex flex-wrap items-center gap-2 text-[12.5px] text-ink-3">
-          Contributors:{Object.entries(authors).map(([k, a]) => <span key={k} className="inline-flex items-center gap-1.5 rounded-full bg-hover py-0.5 pr-2.5 pl-0.5"><Avatar id={k} size={18} />{a.name}</span>)}
+          Contributors:{Object.entries(authors).map(([k, a]) => <span key={k} className="inline-flex items-center gap-1.5 rounded-full bg-hover py-0.5 pr-2.5 pl-0.5"><Avatar id={k} src={avatars[a.name.toLowerCase()]} size={18} />{a.name}</span>)}
         </div>
       </div>
     </div>

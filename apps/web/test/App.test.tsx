@@ -141,6 +141,7 @@ function stubFetch(): void {
     if (url === '/api/repos/repo-1/commits') return jsonResponse(GRAPH)
     if (url === '/api/repos/repo-1/modules') return jsonResponse(MODULES)
     if (url === '/api/repos/repo-1/insights') return jsonResponse(INSIGHTS)
+    if (url === '/api/repos/repo-1/avatars') return jsonResponse({ repoId: 'repo-1', avatars: { 'ada lovelace': 'https://avatars.githubusercontent.com/u/1' } })
     if (url.startsWith('/api/repos/repo-1/commits?')) {
       const params = new URL(url, 'http://test').searchParams
       if (params.get('q') === 'real') {
@@ -325,6 +326,8 @@ describe('repository intake', () => {
     expect(fetch).toHaveBeenCalledWith('/api/repos/repo-1/insights')
     fireEvent.click(await screen.findByRole('button', { name: /Open workspace/ }))
     await screen.findAllByText("Merge branch 'feat/x'")
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/repos/repo-1/avatars'))
+    expect((await screen.findAllByAltText('Ada Lovelace')).length).toBeGreaterThan(0)
 
     fireEvent.click(screen.getByRole('button', { name: 'Insights' }))
     expect((await screen.findAllByText('src/core.ts')).length).toBeGreaterThan(0)

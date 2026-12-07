@@ -107,10 +107,13 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 | GET | `/api/repos/:id/modules` | graph + externals |
 | GET | `/api/repos/:id/modules/:moduleId` | module + blast radius + purpose |
 | GET | `/api/repos/:id/insights` | hotspots, co-change pairs, deterministic learning path |
+| GET | `/api/repos/:id/avatars` | git author name/email → GitHub avatar URL; best-effort, cached, initials fallback |
 | GET | `/api/repos/:id/search` | `?q=&limit=` → ranked commits (subject > author > paths); limit ≤ 50 |
 | POST | `/api/repos/:id/explain/commit` | `{sha}` → SSE progress events → final `{text, citations, mode, confidence, cached}` |
 | POST | `/api/repos/:id/explain/range` | `{from,to}` → SSE progress → summary |
 | POST | `/api/repos/:id/chat` | `{question, scope}` → `{answer, citations, insufficient}` |
+
+Avatars come from the public GitHub commits API (≤5 pages of 100), keyed by the git author name and email, resolved once per repo. A rate limit, timeout or unlinked commit returns `{}`; the UI keeps its initials.
 
 Errors: `{ error: { code, message, hint } }` with the taxonomy in `docs/PRD.md`.
 

@@ -20,7 +20,9 @@ theme names, never raw hex values.
 | Settings → AI | **wired**: health drives the dot/model label; “from /models” lists the provider’s live models; Save applies `PUT /api/settings/llm` and reports reachability without a restart; key stays memory-only |
 | Insights | **wired** to `GET /api/repos/:id/insights`: hotspots are real churn with the newest touching commit, co-change pairs carry confidence, the learning path is layered entry-first; hotspot rows open History at that commit/file and path rows open the module |
 | Range summary | **wired** to `POST /api/repos/:id/explain/range`: picker resolves ancestry, streamed progress, verified citations, AI or heuristic text |
-| Chat | **wired** to `POST /api/repos/:id/chat`: commit and module scopes inline exact evidence, render verified citation chips, and refuse without a model call when the question has no matching evidence; repository scope answers in slice 13 |
+| Chat | **wired** to `POST /api/repos/:id/chat`: commit and module scopes inline exact evidence, render verified citation chips, and refuse without a model call when the question has no matching evidence; repository scope searches the whole index and shows how many commits it searched |
+
+Avatars are real GitHub profile images resolved once per repo through `/avatars`; if GitHub cannot be reached the initials chip remains, and a failed image load falls back to it.
 
 ## Layout
 
