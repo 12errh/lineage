@@ -3,7 +3,7 @@ import { cachedJson } from '../ai/cache'
 import { generateJson, type ChatMessage } from '../ai/provider'
 import { verifyAnswer, type AiAnswer, type FactScope } from '../ai/verify'
 import { llmConfig } from '../config'
-import type { CommitFact, Facts } from './gitFacts'
+import { countDefaultBranch, type CommitFact, type Facts } from './gitFacts'
 
 const MAX_QUESTION = 1000
 const BODY_BUDGET = 1200
@@ -16,12 +16,13 @@ const STOP = new Set([
   'when', 'was', 'were', 'the', 'added', 'introduced', 'first', 'who', 'what', 'why', 'how', 'does', 'did',
   'is', 'are', 'to', 'of', 'in', 'and', 'a', 'an', 'this', 'that', 'with', 'for', 'it', 'me', 'show', 'tell',
   'about', 'change', 'changed', 'changes', 'which', 'where', 'do', 'be', 'been', 'has', 'have', 'had', 'can',
+  'wrote', 'written',
   'could', 'would', 'should', 'there', 'their', 'they', 'them', 'we', 'you', 'i', 'on', 'at', 'by', 'from',
 ])
 
 export interface Retrieved {
   commits: CommitFact[]
-  via: 'pickaxe' | 'search'
+  via: 'pickaxe' | 'search' | 'overview'
   needle?: string
 }
 
@@ -125,7 +126,16 @@ function heuristicModule(commit: CommitFact | undefined, module: ModuleInfo, gra
   return { answer: text, citations, insufficient: false, mode: 'heuristic', searched }
 }
 
-function retrievedPack(retrieved: Retrieved): string {
+export function isSummaryQuestion(question: string): boolean {
+  const q = question.toLowerCase()
+  return /\b(summary|summarise|summarize|overview)\b/.test(q) || /what (is|does) (this|the) (repo|repository|project)\b/.test(q)
+}
+
+export function overviewCommits(facts: Facts): CommitFact[] {
+  return [...facts.commits].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10)
+}
+
+function retrievedPack(retrieved: Retrieved, facts: Facts): string {
   const rows = retrieved.commits.slice(0, 8).map((commit) => {
     const files = commit.files.slice(0, 12).map((file) => file.path).join(', ')
     return [
@@ -138,15 +148,48 @@ function retrievedPack(retrieved: Retrieved): string {
       `Files: ${files}`,
     ].join('\n')
   })
-  return [
-    `Retrieval: ${retrieved.via === 'pickaxe' ? `pickaxe for "${retrieved.needle ?? ''}"` : 'MiniSearch keyword ranking'}`,
-    `Repository commits considered: all commits on the default branch`,
-    `Retrieved commits (${rows.length}):`,
-    rows.join('\n\n'),
-  ].join('\n')
+  const header =
+    retrieved.via === 'overview'
+      ? [
+          `Repository overview: ${facts.repo.owner}/${facts.repo.name}`,
+          `Default branch: ${facts.repo.defaultBranch}; commits on it: ${countDefaultBranch(facts)}; all commits: ${facts.commits.length}; branches: ${facts.branches.length}`,
+          `Authors by commits: ${topAuthors(facts)}`,
+          `Most recent commits (${rows.length}):`,
+        ]
+      : [
+          `Retrieval: ${retrieved.via === 'pickaxe' ? `pickaxe for "${retrieved.needle ?? ''}"` : 'MiniSearch keyword ranking'}`,
+          `Repository commits considered: all commits on the default branch`,
+          `Retrieved commits (${rows.length}):`,
+        ]
+  return [...header, rows.join('\n\n')].join('\n')
 }
 
-function heuristicGlobal(retrieved: Retrieved, searched: number): ChatResponse {
+function topAuthors(facts: Facts): string {
+  const counts = new Map<string, number>()
+  for (const commit of facts.commits) counts.set(commit.author.name, (counts.get(commit.author.name) ?? 0) + 1)
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([name, count]) => `${name} (${count})`)
+    .join(', ')
+}
+
+function heuristicGlobal(retrieved: Retrieved, facts: Facts, searched: number): ChatResponse {
+  if (retrieved.via === 'overview') {
+    const commits = retrieved.commits.slice(0, 3)
+    return {
+      answer:
+        `The language model is unavailable, so this is read directly from git. ` +
+        `${facts.repo.owner}/${facts.repo.name} has ${countDefaultBranch(facts)} commits on ${facts.repo.defaultBranch} ` +
+        `(${facts.commits.length} across ${facts.branches.length} branches), most recently: ` +
+        commits.map((commit) => `${commit.sha.slice(0, 7)} ${commit.subject}`).join('; ') + '.',
+      citations: commits.map((commit) => ({ sha: commit.sha, files: [] })),
+      insufficient: false,
+      mode: 'heuristic',
+      searched,
+    }
+  }
+
   if (retrieved.via === 'pickaxe' && retrieved.needle && retrieved.commits[0]) {
     const commit = retrieved.commits[0]
     return {
@@ -245,13 +288,13 @@ export async function answerScoped(input: {
     searched = commits.length
     fallback = () => heuristicModule(commits[0], module, graph, searched)
   } else if (scope.kind === 'global' && retrieved && retrieved.commits.length > 0) {
-    pack = retrievedPack(retrieved)
+    pack = retrievedPack(retrieved, facts)
     factScope = {
       shas: retrieved.commits.map((candidate) => candidate.sha),
       filesBySha: Object.fromEntries(retrieved.commits.map((candidate) => [candidate.sha, candidate.files.map((file) => file.path)])),
     }
     searched = input.searched ?? retrieved.commits.length
-    fallback = () => heuristicGlobal(retrieved, searched)
+    fallback = () => heuristicGlobal(retrieved, facts, searched)
   } else {
     return {
       answer: 'No commit in this repository matches the question, so nothing was sent to the model.',

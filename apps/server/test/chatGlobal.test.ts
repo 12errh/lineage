@@ -16,6 +16,7 @@ let close: () => Promise<void>
 let repoId: string
 let sha7: string
 let sha33: string
+let sha45: string
 
 async function startFakeProvider(replies: string[]): Promise<{ baseUrl: string; chat: () => number; close: () => Promise<void> }> {
   const state = { chat: 0 }
@@ -85,6 +86,7 @@ beforeAll(async () => {
   }
   sha7 = find('7: step 7')
   sha33 = find('33: step 33')
+  sha45 = find('45: step 45')
 }, 30000)
 
 afterAll(async () => {
@@ -161,6 +163,46 @@ describe('POST /api/repos/:id/chat, repository scope', () => {
     } finally {
       await provider.close()
     }
+  })
+
+  it('summarizes the repository from an overview pack', async () => {
+    const provider = await startFakeProvider([
+      JSON.stringify({
+        answer: 'This repository is a linear history of forty-five steps.',
+        citations: [{ sha: sha45, files: [] }],
+        confidence: 'high',
+        insufficient: false,
+      }),
+    ])
+    process.env.LLM_API_KEY = 'fake-key'
+    process.env.LLM_BASE_URL = provider.baseUrl
+    process.env.LLM_MODEL = 'fake-model'
+
+    try {
+      const { status, body } = await ask('Give me a summary of this repository')
+      expect(status).toBe(200)
+      expect(body.insufficient).toBe(false)
+      expect(body.mode).toBe('ai')
+      expect(provider.chat()).toBe(1)
+      expect(body.citations).toEqual([{ sha: sha45, files: [] }])
+    } finally {
+      await provider.close()
+    }
+  })
+
+  it('finds an author question through the content words only', async () => {
+    const { status, body } = await ask('Who wrote step 7?')
+    expect(status).toBe(200)
+    expect(body.insufficient).toBe(false)
+    expect(body.mode).toBe('heuristic')
+    expect(body.citations.length).toBeGreaterThan(0)
+  })
+
+  it('falls back to an OR search when one keyword has no exact match', async () => {
+    const { status, body } = await ask('What changed in step 7 widget?')
+    expect(status).toBe(200)
+    expect(body.insufficient).toBe(false)
+    expect(body.citations.length).toBeGreaterThan(0)
   })
 
   it('drops a fabricated citation from the pickaxe answer and falls back to facts', async () => {

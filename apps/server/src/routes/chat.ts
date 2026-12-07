@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import type { ChatScope } from '@raswar/shared'
 import type { CommitFact } from '../core/gitFacts'
 import type { ModuleInfo } from '@raswar/shared'
-import { answerScoped, MAX_QUESTION, searchPhrase, type Retrieved } from '../core/chat'
+import { answerScoped, isSummaryQuestion, MAX_QUESTION, overviewCommits, searchPhrase, type Retrieved } from '../core/chat'
 import { pickaxeNeedle } from '../core/pickaxe'
 import { AppError } from '../errors'
 import type { RepoStore } from '../repos/store'
@@ -55,16 +55,20 @@ export async function chatRoutes(app: FastifyInstance, options: { store: RepoSto
     }
 
     if (scope.kind === 'global') {
-      const needle = pickaxeNeedle(body.question)
-      if (needle) {
-        const sha = await options.store.pickaxe(id, needle, facts.repo.defaultBranch)
-        const hit = sha ? facts.commits.find((candidate) => candidate.sha === sha) : undefined
-        if (hit) retrieved = { commits: [hit], via: 'pickaxe', needle }
+      if (isSummaryQuestion(body.question)) retrieved = { commits: overviewCommits(facts), via: 'overview' }
+      if (!retrieved) {
+        const needle = pickaxeNeedle(body.question)
+        if (needle) {
+          const sha = await options.store.pickaxe(id, needle, facts.repo.defaultBranch)
+          const hit = sha ? facts.commits.find((candidate) => candidate.sha === sha) : undefined
+          if (hit) retrieved = { commits: [hit], via: 'pickaxe', needle }
+        }
       }
       if (!retrieved) {
         const phrase = searchPhrase(body.question)
         if (phrase) {
-          const hits = (await options.store.search(id, phrase, 8)) ?? []
+          let hits = (await options.store.search(id, phrase, 8)) ?? []
+          if (hits.length === 0) hits = (await options.store.search(id, phrase, 8, 'OR')) ?? []
           const bySha = new Map(facts.commits.map((candidate) => [candidate.sha, candidate]))
           const commits = hits
             .map((hit) => bySha.get(hit.sha))

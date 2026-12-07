@@ -173,7 +173,9 @@ The chatbot never asks the model to remember the repository.
 
 1. **Scoped** (commit/range/module selected): the exact facts of that scope are inlined — small, complete, no retrieval error.
 2. **Global:** "when was <literal> added" runs `git log -S<literal> --reverse` on the default branch (pickaxe) and takes the first commit whose diff adds or removes that literal. Every other question goes through MiniSearch over `subject + author + touched paths` (boost subject, fuzzy 0.2, prefix, AND), built when facts are read; the top 8 commits supply ~180 tokens of facts each. The answer reports `searched: <default-branch commit count>`.
-3. If pickaxe finds nothing and no commit scores → `insufficient: true` without calling the model. Refusal is cheaper and correct.
+3. **Overview:** "summarize this repo" / "what does this project do" skips retrieval and builds an overview pack — default-branch and total commit counts, branch count, top authors by commits, and the 10 most recent commits. Citation scope is those commits.
+4. Keyword search tries `AND` first and retries `OR` when it returns nothing, so one absent word does not turn an answerable question into a refusal.
+5. If pickaxe finds nothing and no commit scores → `insufficient: true` without calling the model. Refusal is cheaper and correct.
 
 ### 6. Citation verification (the correctness guard)
 

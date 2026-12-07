@@ -108,7 +108,7 @@ export class RepoStore {
     return pickaxeFirst(entry.dir, needle, branch)
   }
 
-  async search(repoId: string, query: string, limit: number): Promise<SearchHit[] | undefined> {
+  async search(repoId: string, query: string, limit: number, combineWith: 'AND' | 'OR' = 'AND'): Promise<SearchHit[] | undefined> {
     const entry = this.#entries.get(repoId)
     if (!entry || entry.status !== 'ready') return undefined
 
@@ -120,7 +120,7 @@ export class RepoStore {
       this.#indexes.set(repoId, index)
     }
 
-    return index.search(query, { prefix: true, fuzzy: 0.2, combineWith: 'AND' }).slice(0, limit).map((result) => ({
+    return index.search(query, { combineWith }).slice(0, limit).map((result) => ({
       sha: String(result.id),
       subject: String(result.subject),
       author: String(result.author).replace(/\s+\S+@\S+$/, ''),
