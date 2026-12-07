@@ -112,7 +112,7 @@ Snapshot counts: `commitCount` is the default branch's reachable count (`git rev
 
 ### 2. Lane layout (pure function, `core/lanes.ts`)
 
-Input: `facts.order`, `facts.commits`, branch tips. Output: `{ rows: [{sha, lane}], edges: [{from, to}] }`.
+Input: `facts.order`, `facts.commits`. Output: `{ rows: [{sha, lane}], edges: [{from, to, fromLane, toLane, kind}], laneCount }`. Parents outside the order are dropped, so a filtered view compacts instead of dangling; freed lanes are reused by the next new branch.
 
 ```
 lanes := []                       // lane i expects lanes[i] as its next sha

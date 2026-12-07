@@ -38,6 +38,7 @@ Slices 0–10 are the **shippable core**. 11–13 are required by the spec. 14 i
 - [x] Slice 0 — Walking skeleton
 - [x] Slice 1 — Repo intake (fixture, zen-proxy, Claude-BugHunter; counts match `git rev-list`)
 - [x] Slice 2 — Git facts (merge/rename/binary fixtures; validated on zen-proxy + 6 unknown repos)
+- [x] Slice 3 — Lane math (8 table tests; 10.4k-commit history lays out in 47 ms)
 
 ---
 
