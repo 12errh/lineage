@@ -48,6 +48,7 @@ Slices 0–10 are the **shippable core**. 11–13 are required by the spec. 14 i
 - [x] UI migration — Lineage design prototype installed in `apps/web`; intake, graph, inspector, filters and palette wired through slice 6 with no visual change; insights, chat and settings remain mock (policy in `docs/UI.md`)
 - [x] Slice 6 — Filter + search (branch reachability, author/date/path/message filters, lanes recomputed on the filtered set; MiniSearch over subject/author/paths; 7 server tests + web flow test; browser: 128 → 38 of 38)
 - [x] Slice 7 — Module graph (six-module TS/Python/Java fixture; dependency-cruiser specifiers + own alias resolution; externals split; cycles once; 5 server tests + web flow test; zen-proxy renders 4 modules, 1 edge, Shell unsupported)
+- [x] Slice 8 — Module inspector and blast radius (reverse closure tested for transitivity, dedupe, cycles, ranking, empty result; panel shows files/LOC, both edge directions with evidence, blast-radius depth counts; browser: zen-proxy.mjs ← test and test → zen-proxy.mjs)
 
 ---
 

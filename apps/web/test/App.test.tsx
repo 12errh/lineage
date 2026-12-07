@@ -240,6 +240,16 @@ describe('repository intake', () => {
     expect(fetch).toHaveBeenCalledWith('/api/repos/repo-1/modules')
     fireEvent.click(app)
     expect(await screen.findByText('TypeScript module · 2 files · 30 lines. Imports are resolved from source, not guessed.')).toBeTruthy()
+    expect(screen.getByText('Depends on · 1')).toBeTruthy()
+    expect(screen.getByText('Depended on by · 0')).toBeTruthy()
+    expect(screen.getByText(/Nothing depends on/)).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'lib' }))
+    expect(await screen.findByText('Depended on by · 1')).toBeTruthy()
+    expect(screen.getByText(/modules are affected/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /1 evidence/ }))
+    expect(await screen.findByText('app/src/main.ts')).toBeTruthy()
+
     fireEvent.click(screen.getByRole('button', { name: '← All modules' }))
     expect(await screen.findByText('express')).toBeTruthy()
 
