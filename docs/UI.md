@@ -22,6 +22,8 @@ theme names, never raw hex values.
 | Range summary | **wired** to `POST /api/repos/:id/explain/range`: picker resolves ancestry, streamed progress, verified citations, AI or heuristic text |
 | Chat | **wired** to `POST /api/repos/:id/chat`: commit and module scopes inline exact evidence, render verified citation chips, and refuse without a model call when the question has no matching evidence; repository scope searches the whole index and shows how many commits it searched |
 
+Dropdowns use the custom `Select` card (`components/Select.tsx`): a same-size trigger (filter pill or 36px field), a portalled 12px surface with hairline border and `--shadow-pop`, a selected check, optional group headings and metadata, arrow/Home/End/Enter/Escape handling, and viewport-aware placement that flips above the trigger when space is short. Native `<select>` is not used.
+
 Avatars are real GitHub profile images resolved once per repo through `/avatars`; if GitHub cannot be reached the initials chip remains, and a failed image load falls back to it.
 
 ## Layout

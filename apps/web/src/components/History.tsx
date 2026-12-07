@@ -1,30 +1,17 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useDragControls, type PanInfo } from "motion/react";
-import { ChevronDown, FileSearch, ListFilter, Search, Sparkles, X } from "lucide-react";
+import { FileSearch, ListFilter, Search, Sparkles, X } from "lucide-react";
 import { useApp, NO_FILTERS } from "../store";
 import { AUTHORS } from "../lib/data";
 import { CommitList } from "./CommitGraph";
 import { Inspector } from "./Inspector";
 import { Button, Kbd, Segmented, SPRING } from "./ui";
+import { Select } from "./Select";
 
 function useMedia(q: string) {
   const [m, setM] = useState(() => window.matchMedia(q).matches);
   useEffect(() => { const mm = window.matchMedia(q); const h = () => setM(mm.matches); mm.addEventListener("change", h); return () => mm.removeEventListener("change", h); }, [q]);
   return m;
-}
-
-function Select({ value, onChange, label, options }: { value: string; onChange: (v: string) => void; label: string; options: { v: string; l: string }[] }) {
-  return (
-    <label className="relative inline-flex">
-      <span className="sr-only">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)}
-        className="press h-8 appearance-none rounded-control-lg border-[0.5px] border-line-strong bg-surface pr-7 pl-2.5 text-[13px] text-ink-2 outline-none hover:bg-hover focus-visible:border-brand data-[active=true]:border-brand data-[active=true]:text-brand" data-active={!!value}>
-        <option value="">{label}</option>
-        {options.map((o) => <option key={o.v} value={o.v}>{o.l}</option>)}
-      </select>
-      <ChevronDown size={13} className="pointer-events-none absolute top-2.5 right-2 text-ink-4" />
-    </label>
-  );
 }
 
 function FilterBar({ shown, total }: { shown: number; total: number }) {
@@ -42,8 +29,10 @@ function FilterBar({ shown, total }: { shown: number; total: number }) {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <ListFilter size={14} className="text-ink-4" />
-        <Select value={filters.branch} onChange={(v) => setFilters({ branch: v })} label="Branch" options={branches.map((b) => ({ v: b, l: b }))} />
-        <Select value={filters.author} onChange={(v) => setFilters({ author: v })} label="Author" options={Object.entries(authors).map(([k, a]) => ({ v: k, l: a.name }))} />
+        <Select label="Branch" value={filters.branch} onChange={(v) => setFilters({ branch: v })} variant="filter" active={!!filters.branch}
+          options={[{ value: "", label: "Branch" }, ...branches.map((b) => ({ value: b, label: b }))]} />
+        <Select label="Author" value={filters.author} onChange={(v) => setFilters({ author: v })} variant="filter" active={!!filters.author}
+          options={[{ value: "", label: "Author" }, ...Object.entries(authors).map(([k, a]) => ({ value: k, label: a.name }))]} />
         <div className="relative">
           <FileSearch size={13} className="absolute top-[9px] left-2 text-ink-4" />
           <input value={filters.path} onChange={(e) => setFilters({ path: e.target.value })} placeholder="Path, e.g. cache/" aria-label="Filter by path"

@@ -5,6 +5,7 @@ import { useApp } from "../store";
 import { Button, SPRING_FAST, useOutside } from "./ui";
 import { applyLlmSettings, getLlmModels } from "../lib/api";
 import { cn } from "../utils/cn";
+import { Select } from "./Select";
 
 const MODELS = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "qwen/qwen3-32b", "moonshotai/kimi-k2-instruct"];
 
@@ -97,9 +98,8 @@ export function SettingsPopover() {
                   {loadingModels ? <Loader2 size={11} className="animate-spin" /> : <RefreshCw size={11} />} from /models
                 </button>
               </div>
-              <select value={model} onChange={(e) => setModel(e.target.value)} className="h-9 w-full rounded-control-lg border-[0.5px] border-line-strong bg-surface px-2.5 text-[13px] outline-none focus:border-brand">
-                {(models.length ? models : [model, ...MODELS.filter((m) => m !== model)]).map((m) => <option key={m}>{m}</option>)}
-              </select>
+              <Select label="Model" value={model} onChange={setModel}
+                options={(models.length ? models : [model, ...MODELS.filter((m) => m !== model)]).map((m) => ({ value: m, label: m }))} />
             </div>
             <label className="block">
               <span className="mb-1 flex items-center gap-1 text-[12px] text-ink-3"><KeyRound size={11} />API key <span className="text-ink-4">· held in memory only</span></span>

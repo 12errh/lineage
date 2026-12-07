@@ -285,6 +285,23 @@ describe('repository intake', () => {
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).includes(`/api/repos/repo-1/commits/${PARENT}`))).toBe(true))
   })
 
+  it('opens the dropdown card and selects a filter by keyboard', async () => {
+    render(<App />)
+    await analyze()
+    fireEvent.click(await screen.findByRole('button', { name: /Open workspace/ }))
+
+    const author = screen.getByRole('combobox', { name: 'Author' })
+    fireEvent.click(author)
+    const list = await screen.findByRole('listbox', { name: 'Author' })
+    expect(within(list).getAllByRole('option').length).toBeGreaterThan(1)
+
+    fireEvent.keyDown(author, { key: 'ArrowDown' })
+    await waitFor(() => expect(author.getAttribute('aria-activedescendant')).toContain('opt-1'))
+    fireEvent.keyDown(author, { key: 'Enter' })
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/commits?author='), expect.anything()))
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Author' }).textContent).not.toBe('Author'))
+  })
+
   it('renders the real module graph and its evidence in the workspace', async () => {
     render(<App />)
     await analyze()
@@ -362,8 +379,10 @@ describe('repository intake', () => {
     fireEvent.click(await screen.findByRole('button', { name: /env-model/ }))
     const dialog = screen.getByRole('dialog', { name: 'AI settings' })
     fireEvent.click(within(dialog).getByText(/from \/models/))
-    const select = within(dialog).getByRole('combobox') as HTMLSelectElement
-    await waitFor(() => expect(select.value).toBe('runtime-model'))
+    const select = within(dialog).getByRole('combobox', { name: 'Model' })
+    fireEvent.click(select)
+    fireEvent.click(await screen.findByRole('option', { name: 'runtime-model' }))
+    await waitFor(() => expect(select.textContent).toContain('runtime-model'))
     fireEvent.change(within(dialog).getByPlaceholderText('gsk_…'), { target: { value: 'runtime-key' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save & test' }))
     expect(await screen.findByText(/groq · runtime-model · reachable/)).toBeTruthy()

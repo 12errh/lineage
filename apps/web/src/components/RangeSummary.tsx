@@ -1,29 +1,30 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, Check, ChevronDown, GitMerge, Loader2, ShieldAlert, Sparkles, X } from "lucide-react";
+import { ArrowRight, Check, GitMerge, Loader2, ShieldAlert, Sparkles, X } from "lucide-react";
 import type { RangeSummaryResult } from "@raswar/shared";
 import { useApp } from "../store";
 import { ApiError, explainRange, type RangeProgress } from "../lib/api";
 import { Avatar, Button, IconButton, SPRING, SPRING_FAST, Tag, useOutside } from "./ui";
 import { CiteChip } from "./Cites";
+import { Select } from "./Select";
 
 function RefSelect({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   const { commits, branches } = useApp();
+  const options = [
+    ...branches.map((branch) => ({ value: branch, label: branch, group: "Branches" })),
+    ...commits.map((c) => ({
+      value: c.sha,
+      label: c.message,
+      meta: c.sha.slice(0, 7),
+      triggerLabel: `${c.sha.slice(0, 7)} · ${c.message}`,
+      group: "Commits",
+    })),
+  ];
   return (
-    <label className="block min-w-0 flex-1">
+    <div className="block min-w-0 flex-1">
       <span className="mb-1 block text-[12px] text-ink-3">{label}</span>
-      <span className="relative block">
-        <select value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-full appearance-none truncate rounded-control-lg border-[0.5px] border-line-strong bg-surface pr-7 pl-2.5 text-[13px] outline-none focus:border-brand">
-          <optgroup label="Branches">
-            {branches.map((branch) => <option key={branch} value={branch}>{branch}</option>)}
-          </optgroup>
-          <optgroup label="Commits">
-            {commits.map((c) => <option key={c.sha} value={c.sha}>{c.sha.slice(0, 7)} · {c.message}</option>)}
-          </optgroup>
-        </select>
-        <ChevronDown size={13} className="pointer-events-none absolute top-3 right-2.5 text-ink-4" />
-      </span>
-    </label>
+      <Select label={label} value={value} onChange={onChange} options={options} />
+    </div>
   );
 }
 
