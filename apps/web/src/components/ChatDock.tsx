@@ -8,7 +8,7 @@ import { Parts, countUnits, sliceParts } from "./Cites";
 import { IconButton, Kbd, SPRING, SPRING_FAST, Tag, useStream } from "./ui";
 import { cn } from "../utils/cn";
 
-interface Msg { id: number; role: "user" | "ai"; text?: string; a?: ChatAnswer; scope?: Scope; divider?: string }
+interface Msg { id: number; role: "user" | "ai"; text?: string; a?: ChatAnswer; scope?: Scope }
 
 function AiMessage({ a, onTick }: { a: ChatAnswer; onTick: () => void }) {
   const { llm } = useApp();
@@ -101,20 +101,20 @@ export default function ChatDock() {
     setTimeout(scroll, 30);
   };
   const changeScope = (k: Scope["kind"]) => {
-    if (k === scope.kind) return;
-    setScopeKind(k);
-    setMsgs((m) => [...m, { id: ++id.current, role: "user", divider: k === "global" ? "Scope: whole repository" : k === "commit" ? `Scope: commit ${sha}` : `Scope: module ${mod}` }]);
+    if (k !== scope.kind) setScopeKind(k);
   };
 
+  const shortSha = sha ? sha.slice(0, 7) : "commit";
   const scopes: { k: Scope["kind"]; label: string; icon: typeof Globe2; off?: boolean }[] = [
     { k: "global", label: "Repository", icon: Globe2 },
-    { k: "commit", label: sha, icon: GitCommitHorizontal },
+    { k: "commit", label: shortSha, icon: GitCommitHorizontal },
     { k: "module", label: mod ?? "module", icon: Boxes, off: !mod },
   ];
-  const right = view === "history" ? "lg:right-[470px]" : view === "modules" ? "lg:right-[400px]" : "lg:right-0";
+  // Modules keeps a control strip along the bottom edge; lift the dock above it.
+  const right = view === "history" ? "lg:right-[470px]" : view === "modules" ? "bottom-20 lg:right-[400px]" : "lg:right-0";
 
   return (
-    <div className={cn("pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-3", right)}>
+    <div className={cn("pointer-events-none fixed inset-x-0 z-30 flex justify-center px-3", right, view === "modules" ? "bottom-20" : "bottom-4")}>
       <AnimatePresence mode="popLayout" initial={false}>
         {!chat ? (
           <motion.button key="pill" layoutId="dock" onClick={() => setChat(true)} transition={SPRING} style={{ borderRadius: 999 }}
@@ -131,7 +131,7 @@ export default function ChatDock() {
                     <button key={s.k} role="tab" aria-selected={scope.kind === s.k} disabled={s.off} onClick={() => changeScope(s.k)} title={s.off ? "Select a module first" : `Scope to ${s.label}`}
                       className={cn("press relative flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] disabled:opacity-35", scope.kind === s.k ? "text-ink" : "text-ink-3 hover:text-ink")}>
                       {scope.kind === s.k && <motion.span layoutId="scope-pill" transition={SPRING_FAST} className="shadow-card absolute inset-0 rounded-full border-[0.5px] border-line-strong bg-surface" />}
-                      <s.icon size={12} className="relative" /><span className={cn("relative", s.k !== "global" && "font-mono text-[11.5px]")}>{s.label}</span>
+                      <s.icon size={12} className="relative" /><span title={s.k === "commit" ? sha : s.k === "module" ? mod ?? undefined : undefined} className={cn("relative truncate", s.k === "module" ? "max-w-[112px]" : "", s.k !== "global" && "font-mono text-[11.5px]")}>{s.label}</span>
                     </button>
                   ))}
                 </div>
@@ -143,7 +143,7 @@ export default function ChatDock() {
                   <div className="py-4 text-center">
                     <div className="mx-auto mb-3 grid size-10 place-items-center rounded-full bg-brand-soft text-brand"><Sparkles size={17} /></div>
                     <h3 className="text-[15px] font-semibold">Ask with receipts</h3>
-                    <p className="mx-auto mt-1 max-w-[340px] text-[13px] leading-[19px] text-ink-3">Answers are grounded in {scope.kind === "global" ? "commit history and the module graph" : scope.kind === "commit" ? `commit ${sha} only` : `files in ${mod} only`}. If the evidence isn't there, I'll say so.</p>
+                    <p className="mx-auto mt-1 max-w-[340px] text-[13px] leading-[19px] text-ink-3">Answers are grounded in {scope.kind === "global" ? "commit history and the module graph" : scope.kind === "commit" ? `commit ${shortSha} only` : `files in ${mod} only`}. If the evidence isn't there, I'll say so.</p>
                   </div>
                 )}
                 {thinking && (
@@ -153,9 +153,7 @@ export default function ChatDock() {
                   </div>
                 )}
                 {msgs.map((m) =>
-                  m.divider ? (
-                    <div key={m.id} className="flex items-center gap-3 text-[11.5px] text-ink-4"><span className="h-px flex-1 bg-line" />{m.divider}<span className="h-px flex-1 bg-line" /></div>
-                  ) : m.role === "user" ? (
+                  m.role === "user" ? (
                     <motion.div key={m.id} initial={{ opacity: 0, y: 8, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={SPRING_FAST} className="flex justify-end">
                       <div className="max-w-[85%] rounded-[16px] rounded-br-[6px] bg-hover px-3.5 py-2 text-[14px] leading-[21px]">{m.text}</div>
                     </motion.div>
@@ -171,7 +169,7 @@ export default function ChatDock() {
                 ))}
               </div>
               <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex items-center gap-2 px-3 pb-3">
-                <input ref={input} value={val} onChange={(e) => setVal(e.target.value)} placeholder={`Ask about ${scope.kind === "global" ? "the repository" : scope.kind === "commit" ? `commit ${sha}` : `${mod}`}…`} aria-label="Ask a question"
+                <input ref={input} value={val} onChange={(e) => setVal(e.target.value)} placeholder={`Ask about ${scope.kind === "global" ? "the repository" : scope.kind === "commit" ? `commit ${shortSha}` : `${mod}`}…`} aria-label="Ask a question"
                   className="h-11 min-w-0 flex-1 rounded-full border-[0.5px] border-line-strong bg-surface px-4 text-[14px] outline-none placeholder:text-ink-4 focus:border-brand" />
                 <button type="submit" disabled={!val.trim()} aria-label="Send" className="press grid size-11 shrink-0 place-items-center rounded-full bg-ink text-bg disabled:opacity-30"><ArrowUp size={17} /></button>
               </form>

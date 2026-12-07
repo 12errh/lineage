@@ -140,7 +140,7 @@ export function answer(q: string, scope: Scope): ChatAnswer {
   const ql = q.toLowerCase();
   if (scope.kind === "commit") {
     const c = BY_SHA[scope.sha];
-    const label = `commit ${c.sha}`;
+    const label = `commit ${c.sha.slice(0, 7)}`;
     if (/(why|what|explain|do|change|summar)/.test(ql)) {
       const e = explain(c).blocks[0].parts;
       return { kind: "answer", parts: e, searched: 1, method: "commit diff + metadata", usedModel: true, scopeLabel: label };
