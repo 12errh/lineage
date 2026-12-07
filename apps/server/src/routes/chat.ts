@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify'
 import type { ChatScope } from '@raswar/shared'
 import type { CommitFact } from '../core/gitFacts'
 import type { ModuleInfo } from '@raswar/shared'
-import { answerScoped, MAX_QUESTION } from '../core/chat'
+import { answerScoped, MAX_QUESTION, searchPhrase, type Retrieved } from '../core/chat'
+import { pickaxeNeedle } from '../core/pickaxe'
 import { AppError } from '../errors'
 import type { RepoStore } from '../repos/store'
 
@@ -37,6 +38,7 @@ export async function chatRoutes(app: FastifyInstance, options: { store: RepoSto
     let commit: CommitFact | undefined
     let module: ModuleInfo | undefined
     let graph
+    let retrieved: Retrieved | undefined
 
     if (scope.kind === 'commit') {
       const sha = scope.sha.trim().toLowerCase()
@@ -52,12 +54,44 @@ export async function chatRoutes(app: FastifyInstance, options: { store: RepoSto
       if (!module) throw new AppError('MODULE_NOT_FOUND', 'That module is not part of this repository graph.')
     }
 
+    if (scope.kind === 'global') {
+      const needle = pickaxeNeedle(body.question)
+      if (needle) {
+        const sha = await options.store.pickaxe(id, needle, facts.repo.defaultBranch)
+        const hit = sha ? facts.commits.find((candidate) => candidate.sha === sha) : undefined
+        if (hit) retrieved = { commits: [hit], via: 'pickaxe', needle }
+      }
+      if (!retrieved) {
+        const phrase = searchPhrase(body.question)
+        if (phrase) {
+          const hits = (await options.store.search(id, phrase, 8)) ?? []
+          const bySha = new Map(facts.commits.map((candidate) => [candidate.sha, candidate]))
+          const commits = hits
+            .map((hit) => bySha.get(hit.sha))
+            .filter((candidate): candidate is CommitFact => candidate !== undefined)
+          if (commits.length > 0) retrieved = { commits, via: 'search' }
+        }
+      }
+      if (!retrieved) {
+        return {
+          answer: 'No commit in this repository matches the question, so nothing was sent to the model.',
+          citations: [],
+          insufficient: true,
+          reason: 'no_repository_evidence',
+          mode: 'insufficient',
+          searched: facts.commits.length,
+        }
+      }
+    }
+
     return answerScoped({
       facts,
       graph,
       scope,
       commit,
       module,
+      retrieved,
+      searched: facts.commits.length,
       question: body.question.trim(),
     })
   })

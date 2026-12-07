@@ -149,6 +149,16 @@ function stubFetch(): void {
     if (url === `/api/repos/repo-1/commits/${HEAD}`) return jsonResponse(DETAIL)
     if (url === `/api/repos/repo-1/commits/${PARENT}`) return jsonResponse(PARENT_DETAIL)
     if (url === `/api/repos/repo-1/commits/${HEAD}/diff?path=src%2Fcore.ts`) return jsonResponse(DIFF)
+    if (url === '/api/repos/repo-1/chat' && init?.method === 'POST') {
+      expect(JSON.parse(String(init.body))).toEqual({ question: 'When was the merge added?', scope: { kind: 'global' } })
+      return jsonResponse({
+        answer: 'The merge first appears in commit bbbbbbb and joins feat/x.',
+        citations: [{ sha: HEAD, files: ['src/core.ts'] }],
+        insufficient: false,
+        mode: 'ai',
+        searched: 2,
+      })
+    }
     if (url === '/api/repos/repo-1/explain/commit' && init?.method === 'POST') {
       expect(JSON.parse(String(init.body))).toEqual({ sha: HEAD })
       const final = { sha: HEAD, text: 'The commit rewrites the core file src/core.ts.', citations: [{ sha: HEAD, files: ['src/core.ts'] }], mode: 'ai', confidence: 'high', cached: false }
@@ -220,6 +230,26 @@ describe('repository intake', () => {
     fireEvent.click(await screen.findByText('core.ts'))
     expect(await screen.findByText('const next = 1;')).toBeTruthy()
     expect(screen.getByText('const before = 0;')).toBeTruthy()
+  })
+
+  it('answers a repository-scoped question from the chat endpoint', async () => {
+    render(<App />)
+    await analyze()
+    fireEvent.click(await screen.findByRole('button', { name: /Open workspace/ }))
+    await screen.findAllByText("Merge branch 'feat/x'")
+
+    const pill = screen.getByText(/Ask about this repository/).closest('button')
+    expect(pill).toBeTruthy()
+    fireEvent.click(pill!)
+
+    await screen.findByRole('dialog', { name: 'Chat' })
+    fireEvent.click(screen.getByRole('tab', { name: /Repository/ }))
+    fireEvent.change(screen.getByLabelText('Ask a question'), { target: { value: 'When was the merge added?' } })
+    fireEvent.click(screen.getByLabelText('Send'))
+
+    const dialog = screen.getByRole('dialog', { name: 'Chat' })
+    await waitFor(() => expect(dialog.textContent).toContain('first appears in commit bbbbbbb'), { timeout: 4000 })
+    await waitFor(() => expect(dialog.textContent).toContain('Searched 2'), { timeout: 4000 })
   })
 
   it('filters commits through the API and selects a palette search hit', async () => {

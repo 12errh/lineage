@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { buildFacts, countDefaultBranch, type Facts } from '../core/gitFacts'
+import { pickaxeFirst } from '../core/pickaxe'
 import { buildModuleGraph } from '../core/moduleGraph'
 import { buildSearchIndex, type SearchIndex } from '../core/search'
 import { mkdir, rm, stat } from 'node:fs/promises'
@@ -99,6 +100,12 @@ export class RepoStore {
     const graph = await buildModuleGraph(entry.dir)
     this.#moduleGraphs.set(repoId, graph)
     return graph
+  }
+
+  async pickaxe(repoId: string, needle: string, branch: string): Promise<string | undefined> {
+    const entry = this.#entries.get(repoId)
+    if (!entry || entry.status !== 'ready') return undefined
+    return pickaxeFirst(entry.dir, needle, branch)
   }
 
   async search(repoId: string, query: string, limit: number): Promise<SearchHit[] | undefined> {

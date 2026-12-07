@@ -19,6 +19,12 @@ const STOP = new Set([
   'could', 'would', 'should', 'there', 'their', 'they', 'them', 'we', 'you', 'i', 'on', 'at', 'by', 'from',
 ])
 
+export interface Retrieved {
+  commits: CommitFact[]
+  via: 'pickaxe' | 'search'
+  needle?: string
+}
+
 class UnverifiedAnswer extends Error {}
 
 function tokens(question: string): string[] {
@@ -119,6 +125,58 @@ function heuristicModule(commit: CommitFact | undefined, module: ModuleInfo, gra
   return { answer: text, citations, insufficient: false, mode: 'heuristic', searched }
 }
 
+function retrievedPack(retrieved: Retrieved): string {
+  const rows = retrieved.commits.slice(0, 8).map((commit) => {
+    const files = commit.files.slice(0, 12).map((file) => file.path).join(', ')
+    return [
+      `Commit: ${commit.sha}`,
+      `Subject: ${commit.subject}`,
+      `Author: ${commit.author.name} <${commit.author.email}>`,
+      `Date: ${commit.date}`,
+      `Merge: ${commit.isMerge ? 'yes' : 'no'}`,
+      `Stats: ${commit.stats.files} files, +${commit.stats.additions} −${commit.stats.deletions}`,
+      `Files: ${files}`,
+    ].join('\n')
+  })
+  return [
+    `Retrieval: ${retrieved.via === 'pickaxe' ? `pickaxe for "${retrieved.needle ?? ''}"` : 'MiniSearch keyword ranking'}`,
+    `Repository commits considered: all commits on the default branch`,
+    `Retrieved commits (${rows.length}):`,
+    rows.join('\n\n'),
+  ].join('\n')
+}
+
+function heuristicGlobal(retrieved: Retrieved, searched: number): ChatResponse {
+  if (retrieved.via === 'pickaxe' && retrieved.needle && retrieved.commits[0]) {
+    const commit = retrieved.commits[0]
+    return {
+      answer:
+        `The language model is unavailable, so this is read directly from git history. ` +
+        `"${retrieved.needle}" first appears in commit ${commit.sha.slice(0, 7)} (${commit.subject}) on ${commit.date}.`,
+      citations: [{ sha: commit.sha, files: commit.files.map((file) => file.path) }],
+      insufficient: false,
+      mode: 'heuristic',
+      searched,
+    }
+  }
+
+  const named = retrieved.commits.slice(0, 3).map((commit) => `${commit.sha.slice(0, 7)} ${commit.subject}`)
+  return {
+    answer:
+      `The language model is unavailable, so this is ranked from git history. ` +
+      `The closest matches are: ${named.join('; ')}.`,
+    citations: retrieved.commits.slice(0, 3).map((commit) => ({ sha: commit.sha, files: [] })),
+    insufficient: false,
+    mode: 'heuristic',
+    searched,
+  }
+}
+
+export function searchPhrase(question: string): string | undefined {
+  const words = tokens(question)
+  return words.length === 0 ? undefined : words.join(' ')
+}
+
 function buildPrompt(scopeLabel: string, pack: string, question: string): string {
   return [
     'Answer a question about one git repository using only the evidence below.',
@@ -162,9 +220,11 @@ export async function answerScoped(input: {
   scope: ChatScope
   commit?: CommitFact
   module?: ModuleInfo
+  retrieved?: Retrieved
+  searched?: number
   question: string
 }): Promise<ChatResponse> {
-  const { facts, graph, scope, commit, module, question } = input
+  const { facts, graph, scope, commit, module, retrieved, question } = input
   const scopeLabel =
     scope.kind === 'commit' ? `commit ${scope.sha.slice(0, 7)}` : scope.kind === 'module' ? `module ${scope.id}` : 'whole repository'
 
@@ -184,14 +244,22 @@ export async function answerScoped(input: {
     factScope = scopedScope(module, commits)
     searched = commits.length
     fallback = () => heuristicModule(commits[0], module, graph, searched)
+  } else if (scope.kind === 'global' && retrieved && retrieved.commits.length > 0) {
+    pack = retrievedPack(retrieved)
+    factScope = {
+      shas: retrieved.commits.map((candidate) => candidate.sha),
+      filesBySha: Object.fromEntries(retrieved.commits.map((candidate) => [candidate.sha, candidate.files.map((file) => file.path)])),
+    }
+    searched = input.searched ?? retrieved.commits.length
+    fallback = () => heuristicGlobal(retrieved, searched)
   } else {
     return {
-      answer: 'Repository-wide questions arrive in the next slice. Pick a commit or module scope.',
+      answer: 'No commit in this repository matches the question, so nothing was sent to the model.',
       citations: [],
       insufficient: true,
-      reason: 'global_not_available',
+      reason: 'no_repository_evidence',
       mode: 'insufficient',
-      searched: 0,
+      searched: input.searched ?? 0,
     }
   }
 

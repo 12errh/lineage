@@ -172,8 +172,8 @@ rank by (direct dependents desc, weight desc, churn desc)
 The chatbot never asks the model to remember the repository.
 
 1. **Scoped** (commit/range/module selected): the exact facts of that scope are inlined — small, complete, no retrieval error.
-2. **Global:** MiniSearch over `subject + author + touched paths` (boost subject, fuzzy 0.2, prefix, AND), built when facts are read; take the top 8 commits, ~180 tokens of facts each. Pickaxe retrieval arrives with slice 10.
-3. If nothing scores above threshold → `insufficient: true` without calling the model. Refusal is cheaper and correct.
+2. **Global:** "when was <literal> added" runs `git log -S<literal> --reverse` on the default branch (pickaxe) and takes the first commit whose diff adds or removes that literal. Every other question goes through MiniSearch over `subject + author + touched paths` (boost subject, fuzzy 0.2, prefix, AND), built when facts are read; the top 8 commits supply ~180 tokens of facts each. The answer reports `searched: <default-branch commit count>`.
+3. If pickaxe finds nothing and no commit scores → `insufficient: true` without calling the model. Refusal is cheaper and correct.
 
 ### 6. Citation verification (the correctness guard)
 
