@@ -1,4 +1,5 @@
 import { mkdtemp, rm } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { CommitsResponse, RangeSummaryResult } from '@raswar/shared'
@@ -35,6 +36,32 @@ let mergeId: string
 let linearId: string
 let mergeSha: Record<string, string>
 let linearShas: string[]
+
+async function startFakeProvider(replies: string[]): Promise<{ baseUrl: string; chat: number; close: () => Promise<void> }> {
+  const state = { chat: 0 }
+  const server = createServer(async (req, res) => {
+    if (!(req.url ?? '').endsWith('/chat/completions')) {
+      res.writeHead(404).end()
+      return
+    }
+    let raw = ''
+    for await (const chunk of req) raw += chunk
+    state.chat += 1
+    const content = replies.shift() ?? '{"answer":"fallback"}'
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content } }] }))
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  const port = typeof address === 'object' && address ? address.port : 0
+  return {
+    baseUrl: `http://127.0.0.1:${port}/v1`,
+    get chat() {
+      return state.chat
+    },
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  }
+}
 
 async function waitReady(repoId: string): Promise<void> {
   for (let attempt = 0; attempt < 400; attempt += 1) {
@@ -109,6 +136,7 @@ afterEach(() => {
   resetLlmOverride()
   delete process.env.LLM_API_KEY
   delete process.env.LLM_BASE_URL
+  delete process.env.LLM_MODEL
 })
 
 afterAll(async () => {
@@ -155,6 +183,32 @@ describe('POST /api/repos/:id/explain/range', () => {
     const chunkEvents = events.filter((event) => event.data.stage === 'chunk')
     expect(chunkEvents).toHaveLength(3)
     expect(chunkEvents.map((event) => event.data.index)).toEqual([1, 2, 3])
+  })
+
+  it('keeps an AI map-reduce summary when chunk answers lack verifiable citations', async () => {
+    const head = linearShas[0]!
+    const detail = (await (await fetch(`${url}/api/repos/${linearId}/commits/${head}`)).json()) as { files: Array<{ path: string }> }
+    const file = detail.files[0]?.path ?? 'a.txt'
+    const chunkReply = 'This part reorganises the fixture steps without naming a specific commit.'
+    const reduceReply = JSON.stringify({
+      answer: 'The range advances the linear fixture through 44 scripted steps, changing one file per step.',
+      citations: [{ sha: head, files: [file] }],
+      confidence: 'high',
+      insufficient: false,
+    })
+    const fake = await startFakeProvider([chunkReply, chunkReply, chunkReply, reduceReply])
+    process.env.LLM_API_KEY = 'fake-key'
+    process.env.LLM_BASE_URL = fake.baseUrl
+    process.env.LLM_MODEL = 'fake-model'
+    try {
+      const { events } = await summarize(linearId, { from: linearShas.at(-1)!, to: head })
+      const final = finalOf(events)
+      expect(final.mode).toBe('map-reduce')
+      expect(final.aiMode).toBe('ai')
+      expect(final.text).toContain('linear fixture')
+    } finally {
+      await fake.close()
+    }
   })
 
   it('describes merge commits inside the range as merges', async () => {

@@ -144,11 +144,15 @@ export function RangeDialog() {
                 <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={SPRING} className="mt-4 max-h-[48vh] space-y-5 overflow-y-auto pr-1">
                   <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
                     <Tag tone="brand"><Sparkles size={11} />{res.mode === "single-pass" ? "single pass" : `map-reduce · ${res.chunks} chunks`}</Tag>
+                    <Tag>{res.aiMode === "ai" ? "AI" : "heuristic"}</Tag>
                     <Tag>{res.count} commits</Tag><Tag>{res.merges.length} merges</Tag>
                     <span className="ml-1 flex -space-x-1">{res.authors.slice(0, 4).map((a) => <span key={a.email} className="rounded-full ring-2 ring-surface"><Avatar id={authorKey(a.email)} size={20} /></span>)}</span>
                     <span className="text-ink-3">{res.authors.slice(0, 3).map((a) => a.name.split(" ")[0]).join(", ")}</span>
                   </div>
-                  <p className="text-[13px] leading-5 text-ink-2">{res.text}</p>
+                  <section>
+                    <h3 className="mb-2 text-[11px] font-semibold tracking-[0.05em] text-ink-3 uppercase">Summary</h3>
+                    <p className="text-[13px] leading-5 text-ink-2">{res.text}</p>
+                  </section>
                   <section>
                     <h3 className="mb-2 text-[11px] font-semibold tracking-[0.05em] text-ink-3 uppercase">Themes</h3>
                     <ul className="space-y-2">

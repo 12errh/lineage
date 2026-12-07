@@ -32,7 +32,7 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 - **Runtime is Node.js 22/24/26+, canonical.** Bun 1.4.4 runs the whole stack (Fastify inject + SSE, dependency-cruiser, Vite React build, Vitest) and is allowed for local speed (`bun install`, `bun run dev`), but no code path may depend on Bun, and npm is the judge-facing route.
 - Only `src/server.ts` binds a port. Tests call `buildApp()` and use `app.inject()`.
 - All git access through `util/exec.ts`: `execFile('git', [...args])`, 4-slot concurrency queue, 120 s default timeout, `GIT_TERMINAL_PROMPT=0`.
-- All LLM access through `ai/provider.ts`: 45 s timeout, 2 retries with 500 ms/1500 ms backoff, `response_format: json_object`, temperature 0.2.
+- All LLM access through `ai/provider.ts`: 45 s timeout, 2 retries with 500 ms/1500 ms backoff, temperature 0.2. JSON is requested in the prompt and parsed locally; one repair retry, no `response_format` field (some providers reject it with `json_validate_failed`).
 - LLM credentials live in memory (env at boot, optional `PUT /api/settings/llm`). `health` reports presence and reachability, never the value. A runtime override applies to the next request and is never persisted.
 - Long operations stream over SSE. Nothing batch-blocks the HTTP thread.
 
@@ -185,7 +185,7 @@ Every model response must be JSON:
 
 Then verify, in code:
 
-- Drop any citation whose SHA is not 40-hex **and** present in `facts`.
+- Drop any citation whose SHA is not a 7–40 hex prefix that resolves uniquely to a commit in `facts`; citations are always emitted with the full SHA.
 - Drop any file path not present in that commit's file list (or the module's file list).
 - If the answer text contains a hex token or backticked path that is not a verified citation → remove the claim, set `confidence: low`.
 - If zero citations survive and the question was factual → return `insufficient: true` with the reason.
@@ -198,7 +198,7 @@ This is the difference between "an AI feature" and "an AI feature that scored co
 ```
 commit:  facts(commit, ≤2000 chars of patch, ≤40 hunks) → prose, 3–5 sentences
 range:   if commits ≤ 40 → one pass over digests
-         else → map-reduce in chunks of 20, then reduce; UI shows the chunk count
+         else → map plain-text chunk summaries of 20 commits (no hashes, no citations), then one reduce pass that must cite verified commits; UI shows the chunk count
 ```
 
 Prompt contract: describe *what changed*; state *why* only if the commit message says why; name files; no speculation; if the patch is truncated, say which files were not analysed.

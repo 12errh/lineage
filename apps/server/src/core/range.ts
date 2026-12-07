@@ -1,6 +1,6 @@
 import type { RangeAuthor, RangeFile, RangeMerge, RangeSummaryResult, RangeTheme } from '@raswar/shared'
 import { cachedJson } from '../ai/cache'
-import { generateJson, type ChatMessage } from '../ai/provider'
+import { generateJson, generateText, type ChatMessage } from '../ai/provider'
 import { verifyAnswer, type AiAnswer, type FactScope } from '../ai/verify'
 import { llmConfig } from '../config'
 import { execGit } from '../util/exec'
@@ -163,17 +163,18 @@ function structuredOf(commits: CommitFact[]): Structured {
 }
 
 function heuristicText(from: string, to: string, commits: CommitFact[], structured: Structured, chunks: number): string {
+  const first = commits.at(-1)
+  const last = commits[0]
+  const dates = first && last ? `${first.date.slice(0, 10)} to ${last.date.slice(0, 10)}` : `${from.slice(0, 7)} to ${to.slice(0, 7)}`
+  const themes = structured.themes.slice(0, 3).map((theme) => `${theme.title.toLowerCase()} (${theme.count})`).join(', ')
+  const files = structured.files.slice(0, 3).map((file) => `${file.path} (${file.churn})`).join(', ')
+  const filePart = files === '' ? 'No file changes were recorded.' : `The most-touched files are ${files}.`
   const mergePart =
     structured.merges.length === 0
       ? 'No merge commits are in the range.'
-      : `Includes ${structured.merges.length} merge commit(s): ${structured.merges
-          .slice(0, 3)
-          .map((merge) => `${merge.sha.slice(0, 7)} ${merge.subject}`)
-          .join('; ')}.`
-  const files = structured.files.slice(0, 3).map((file) => file.path)
-  const filePart = files.length > 0 ? `Most-touched: ${files.join(', ')}.` : 'No files were changed.'
-  const passPart = chunks > 1 ? `Summarised in ${chunks} chunks of ${CHUNK_SIZE}.` : 'Single pass over the range.'
-  return `${commits.length} commit(s) from ${from.slice(0, 7)} to ${to.slice(0, 7)} by ${structured.authors.length} author(s). ${mergePart} ${filePart} ${passPart}`
+      : `${structured.merges.length} merge commit(s) fold branch work into the history, including “${structured.merges[0]!.subject.slice(0, 72)}”.`
+  const passPart = chunks > 1 ? ` A range this large was read in ${chunks} passes of ${CHUNK_SIZE} commits.` : ''
+  return `Between ${dates}, this range adds ${commits.length} commit(s) from ${structured.authors.length} author(s), clustered around ${themes}. ${filePart} ${mergePart}${passPart}`
 }
 
 function heuristicCitations(commits: CommitFact[], structured: Structured): Array<{ sha: string; files: string[] }> {
@@ -237,9 +238,9 @@ function singlePrompt(commits: CommitFact[]): string {
 function chunkPrompt(chunk: CommitFact[], index: number, total: number): string {
   return [
     `Summarize part ${index} of ${total} of a git range (${chunk.length} commits).`,
-    'Write 2 to 4 sentences about what changed in this part.',
-    'Cite only these commits; every citation file must appear in that commit.',
-    'Return JSON only: {"answer": string, "citations": [{"sha": string, "files": string[]}], "confidence": "high"|"low", "insufficient": boolean}.',
+    'Write 2 to 4 sentences of plain prose about what changed in this part.',
+    'No headings, lists, code fences, commit hashes, or file paths.',
+    'If the part is routine, say what kind of work it contains.',
     '',
     'Commits:',
     digest(chunk),
@@ -273,12 +274,28 @@ async function askVerified(prompt: string, scope: FactScope): Promise<AiSummary 
     const { value, cached } = await cachedJson(prompt, async () => {
       const raw = await generateJson<unknown>(messagesFor(prompt), { temperature: 0.2 })
       const checked = verifyAnswer(raw, scope, 'Summarize this commit range.')
-      if (checked.insufficient || checked.answer.trim() === '') {
+      if (checked.citations.length === 0 || checked.answer.trim() === '') {
         throw new UnverifiedAnswer(checked.reason ?? 'no verified answer text')
       }
       return checked
     })
     return { answer: value, cached }
+  } catch {
+    return null
+  }
+}
+
+/** Map passes are intermediate prose: their citations are never shown, so plain text is enough. */
+async function askPartial(prompt: string): Promise<string | null> {
+  if (llmConfig().apiKey === '') return null
+  try {
+    const { value } = await cachedJson(`partial-v2\n${prompt}`, async () => {
+      const raw = await generateText(messagesFor(prompt), { temperature: 0.2 })
+      const text = raw.trim().replace(/^```(?:json|text)?\s*/i, '').replace(/\s*```$/, '').trim()
+      if (text === '') throw new UnverifiedAnswer('empty_partial')
+      return text
+    })
+    return value
   } catch {
     return null
   }
@@ -304,13 +321,13 @@ export async function summarizeRange(range: ResolvedRange, options: RangeSummary
     const partials: string[] = []
     for (let index = 0; index < chunks; index += 1) {
       const chunk = commits.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE)
-      const part = await askVerified(chunkPrompt(chunk, index + 1, chunks), scopeOf(chunk))
+      const part = await askPartial(chunkPrompt(chunk, index + 1, chunks))
       options.onProgress?.({ stage: 'chunk', percent: 40 + Math.round((index + 1) * 40 / chunks), index: index + 1, total: chunks })
       if (!part) {
         partials.length = 0
         break
       }
-      partials.push(part.answer.answer)
+      partials.push(part)
     }
     if (partials.length === chunks) {
       options.onProgress?.({ stage: 'reduce', percent: 85, total: chunks })

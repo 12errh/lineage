@@ -90,7 +90,7 @@ afterEach(() => {
 const messages = [{ role: 'user' as const, content: 'Summarise the change' }]
 
 describe('generateJson', () => {
-  it('parses a JSON completion and sends model, key and JSON mode', async () => {
+  it('parses a JSON completion and sends model and key without provider-side JSON mode', async () => {
     primary.replies = [{ content: '{"answer":"hello","citations":[]}' }]
 
     const result = await generateJson<{ answer: string }>(messages)
@@ -98,7 +98,8 @@ describe('generateJson', () => {
     expect(result.answer).toBe('hello')
     expect(primary.chat).toHaveLength(1)
     expect(primary.chat[0]?.auth).toBe('Bearer env-secret-key')
-    expect(primary.chat[0]?.body).toMatchObject({ model: 'env-model', response_format: { type: 'json_object' } })
+    expect(primary.chat[0]?.body).toMatchObject({ model: 'env-model' })
+    expect(primary.chat[0]?.body).not.toHaveProperty('response_format')
   })
 
   it('repairs exactly once when the response is not JSON', async () => {

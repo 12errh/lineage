@@ -45,14 +45,17 @@ async function postChat(body: unknown, timeoutMs: number): Promise<Response> {
   }
 }
 
-async function completeOnce(messages: ChatMessage[], options: GenerateOptions, json: boolean): Promise<string> {
+async function completeOnce(messages: ChatMessage[], options: GenerateOptions): Promise<string> {
   const cfg = endpoint()
   const body: Record<string, unknown> = { model: cfg.model, messages, stream: false, max_tokens: options.maxTokens ?? 2048 }
-  if (json) body.response_format = { type: 'json_object' }
   if (options.temperature !== undefined) body.temperature = options.temperature
   const response = await postChat(body, options.timeoutMs ?? cfg.timeoutMs)
   if (!response.ok) {
     if (response.status >= 500 || response.status === 429) throw new RetryableError(`provider status ${response.status}`)
+    if (response.status === 400) {
+      const detail = await response.text().catch(() => '')
+      if (detail.includes('json_validate_failed')) throw new RetryableError('provider rejected generated json')
+    }
     throw new LlmError(
       response.status === 401 || response.status === 403
         ? 'The language model rejected the credentials.'
@@ -68,11 +71,11 @@ async function completeOnce(messages: ChatMessage[], options: GenerateOptions, j
 }
 
 /** One transport retry with backoff; auth and 4xx fail fast. */
-async function complete(messages: ChatMessage[], options: GenerateOptions, json: boolean): Promise<string> {
+async function complete(messages: ChatMessage[], options: GenerateOptions): Promise<string> {
   let lastError: unknown
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      return await completeOnce(messages, options, json)
+      return await completeOnce(messages, options)
     } catch (error) {
       lastError = error
       if (error instanceof RetryableError && attempt === 0) {
@@ -91,7 +94,7 @@ function parseJson(text: string): unknown {
 }
 
 export async function generateJson<T>(messages: ChatMessage[], options: GenerateOptions = {}): Promise<T> {
-  const first = await complete(messages, options, true)
+  const first = await complete(messages, options)
   try {
     return parseJson(first) as T
   } catch {
@@ -100,7 +103,7 @@ export async function generateJson<T>(messages: ChatMessage[], options: Generate
       { role: 'assistant', content: first },
       { role: 'user', content: 'That was not valid JSON. Return ONLY a JSON object matching the requested schema, with no prose or code fences.' },
     ]
-    const second = await complete(repair, options, true)
+    const second = await complete(repair, options)
     try {
       return parseJson(second) as T
     } catch {
@@ -110,7 +113,7 @@ export async function generateJson<T>(messages: ChatMessage[], options: Generate
 }
 
 export async function generateText(messages: ChatMessage[], options: GenerateOptions = {}): Promise<string> {
-  return complete(messages, options, false)
+  return complete(messages, options)
 }
 
 export async function listModels(timeoutMs = 2500): Promise<string[]> {

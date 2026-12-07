@@ -16,7 +16,6 @@ export interface FactScope {
   filesBySha: Record<string, readonly string[]>
 }
 
-const SHA_PATTERN = /^[0-9a-f]{40}$/i
 const FACTUAL_PATTERN = /\b(what|who|when|where|which|why|how|list|count|summar|explain|change|changed|diff|file|files|commit|commits|merge|author)\b/i
 
 interface RawAnswer {
@@ -48,8 +47,12 @@ export function verifyAnswer(raw: unknown, facts: FactScope, question: string): 
   const citations: AiCitation[] = []
   for (const citation of raw.citations) {
     const key = citation.sha.toLowerCase()
-    if (!SHA_PATTERN.test(key)) continue
-    const realSha = known.get(key)
+    if (!/^[0-9a-f]{7,40}$/.test(key)) continue
+    let realSha = known.get(key)
+    if (!realSha && key.length < 40) {
+      const matches = [...known.keys()].filter((sha) => sha.startsWith(key))
+      if (matches.length === 1) realSha = known.get(matches[0]!)
+    }
     if (!realSha) continue
     const allowed = new Set(facts.filesBySha[realSha] ?? [])
     const files = [...new Set(citation.files.filter((file) => allowed.has(file)))]
