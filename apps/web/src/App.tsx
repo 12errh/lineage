@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Workspace } from './components/Workspace'
 
 interface ErrorInfo {
   code: string
@@ -36,10 +37,6 @@ function isErrorInfo(value: unknown): value is ErrorInfo {
   if (!value || typeof value !== 'object') return false
   const candidate = value as Record<string, unknown>
   return typeof candidate.code === 'string' && typeof candidate.message === 'string' && typeof candidate.hint === 'string'
-}
-
-function formatSize(bytes: number): string {
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
 export default function App() {
@@ -128,6 +125,18 @@ export default function App() {
     })
   }
 
+  if (view.kind === 'ready') {
+    return (
+      <Workspace
+        repo={view.repo}
+        onLeave={() => {
+          setUrl('')
+          setView({ kind: 'intake' })
+        }}
+      />
+    )
+  }
+
   return (
     <main className="flex min-h-screen items-center justify-center px-6 py-10">
       <section className="w-full max-w-[520px] rounded-[10px] border border-[var(--border)] bg-[var(--surface)] p-8 shadow-[0_1px_2px_rgba(0,0,0,.04),0_8px_24px_rgba(0,0,0,.06)]">
@@ -200,59 +209,6 @@ export default function App() {
           </div>
         )}
 
-        {view.kind === 'ready' && (
-          <div className="space-y-4">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--muted)]">{view.repo.owner}</p>
-                <h2 className="text-[20px] font-semibold leading-[1.25] tracking-[-0.011em]">{view.repo.name}</h2>
-              </div>
-              <span className="flex items-center gap-1.5 rounded-full bg-[var(--surface-2)] px-2.5 py-1 text-[11px] font-medium text-[var(--success)]">
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-[var(--success)]" />
-                Ready
-              </span>
-            </div>
-            <dl className="divide-y divide-[var(--border)] border-y border-[var(--border)] font-mono text-[11.5px] tabular-nums">
-              {view.repo.commitCount !== undefined && (
-                <div className="flex justify-between py-2">
-                  <dt className="text-[var(--muted)]">Commits</dt>
-                  <dd>{view.repo.commitCount}</dd>
-                </div>
-              )}
-              {view.repo.totalCommits !== undefined && view.repo.totalCommits !== view.repo.commitCount && (
-                <div className="flex justify-between py-2">
-                  <dt className="text-[var(--muted)]">All branches</dt>
-                  <dd>
-                    {view.repo.totalCommits}
-                    {view.repo.branchCount !== undefined ? ` · ${view.repo.branchCount} refs` : ''}
-                  </dd>
-                </div>
-              )}
-              {view.repo.defaultBranch && (
-                <div className="flex justify-between py-2">
-                  <dt className="text-[var(--muted)]">Default branch</dt>
-                  <dd>{view.repo.defaultBranch}</dd>
-                </div>
-              )}
-              {view.repo.sizeBytes !== undefined && (
-                <div className="flex justify-between py-2">
-                  <dt className="text-[var(--muted)]">Size</dt>
-                  <dd>{formatSize(view.repo.sizeBytes)}</dd>
-                </div>
-              )}
-            </dl>
-            <button
-              type="button"
-              onClick={() => {
-                setUrl('')
-                setView({ kind: 'intake' })
-              }}
-              className="rounded-[6px] border border-[var(--border)] px-3 py-2 text-[13px] font-medium hover:bg-[var(--surface-2)]"
-            >
-              Read another repository
-            </button>
-          </div>
-        )}
       </section>
     </main>
   )

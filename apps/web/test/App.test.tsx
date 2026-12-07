@@ -75,6 +75,23 @@ describe('App intake', () => {
       .fn()
       .mockResolvedValueOnce(jsonResponse({ repoId: 'abc123def456', cached: false }))
       .mockResolvedValueOnce(jsonResponse(SNAPSHOT))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          repoId: 'abc123def456',
+          total: 2,
+          shown: 2,
+          truncated: false,
+          laneCount: 1,
+          defaultBranch: 'main',
+          headSha: 'c2',
+          rows: [
+            { sha: 'c2', lane: 0, subject: 'Second commit', author: 'Rehan', date: '2026-01-02T00:00:00Z', isMerge: false },
+            { sha: 'c1', lane: 0, subject: 'First commit', author: 'Rehan', date: '2026-01-01T00:00:00Z', isMerge: false },
+          ],
+          edges: [{ from: 'c2', to: 'c1', fromLane: 0, toLane: 0, kind: 'parent' }],
+          refs: [{ name: 'main', tipSha: 'c2', isRemote: false }],
+        }),
+      )
     vi.stubGlobal('fetch', fetchMock)
 
     render(<App />)
@@ -91,9 +108,11 @@ describe('App intake', () => {
     source.emit('done', { status: 'ready' })
     expect(await screen.findByText('Ready')).toBeTruthy()
     expect(screen.getByText('zen-proxy')).toBeTruthy()
-    expect(screen.getByText('128')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Second commit by Rehan' })).toBeTruthy()
+    expect(screen.getByText('128 commits')).toBeTruthy()
     expect(source.closed).toBe(true)
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/repos/abc123def456')
+    expect(fetchMock).toHaveBeenCalledWith('/api/repos/abc123def456')
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/repos/abc123def456/commits', expect.anything())
   })
 
   it('shows the server rejection message instead of starting a stream', async () => {

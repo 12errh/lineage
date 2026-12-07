@@ -39,6 +39,7 @@ Slices 0–10 are the **shippable core**. 11–13 are required by the spec. 14 i
 - [x] Slice 1 — Repo intake (fixture, zen-proxy, Claude-BugHunter; counts match `git rev-list`)
 - [x] Slice 2 — Git facts (merge/rename/binary fixtures; validated on zen-proxy + 6 unknown repos)
 - [x] Slice 3 — Lane math (8 table tests; 10.4k-commit history lays out in 47 ms)
+- [x] Slice 4 — Commit graph (API equals facts+lanes; 128 dots and merges rendered on zen-proxy; click + keyboard select fills the inspector)
 
 ---
 
@@ -79,8 +80,8 @@ Slices 0–10 are the **shippable core**. 11–13 are required by the spec. 14 i
 
 ## Slice 4 — Commit graph
 
-**Test first:** `factsToGitgraphOps(facts)` is pure: emits commits in order, a merge op with both parents, branch declarations, refs. Rendering itself is verified in the browser (jsdom cannot be trusted with SVG layout).
-**Build:** `@gitgraph/react` in compact mode inside a scroll container; sticky right-hand inspector; node click → selection store.
+**Test first:** `GET /commits` equals `buildFacts` + `layoutLanes` on the same repo (server test), and the app test drives intake → ready → graph with a mocked commits response. Rendering itself is verified in the browser (jsdom cannot be trusted with SVG layout).
+**Build:** custom SVG renderer driven by `layoutLanes` (the lane math is the only layout authority), in a scroll container with ctrl/⌘-scroll zoom and drag pan; sticky right-hand inspector; node click → selection store.
 **Demo:** the DAG of `zen-proxy`, merges visibly converging; click any commit.
 
 ## Slice 5 — Inspector and diffs

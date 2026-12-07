@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import { AppError, errorBody } from './errors'
 import { healthRoutes } from './routes/health'
 import { repoRoutes } from './routes/repos'
+import { commitRoutes } from './routes/commits'
 import { RepoStore } from './repos/store'
 
 export async function buildApp(options: FastifyServerOptions = {}): Promise<FastifyInstance> {
@@ -12,7 +13,9 @@ export async function buildApp(options: FastifyServerOptions = {}): Promise<Fast
     return reply.code(500).send({ error: { code: 'BAD_REQUEST', message: error instanceof Error ? error.message : 'Unexpected server error', hint: 'Unexpected server error.' } })
   })
 
+  const store = new RepoStore()
   await app.register(healthRoutes)
-  await app.register(repoRoutes, { store: new RepoStore() })
+  await app.register(repoRoutes, { store })
+  await app.register(commitRoutes, { store })
   return app
 }

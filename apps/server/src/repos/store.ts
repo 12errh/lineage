@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { buildFacts, countDefaultBranch } from '../core/gitFacts'
+import { buildFacts, countDefaultBranch, type Facts } from '../core/gitFacts'
 import { mkdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { AppError } from '../errors'
@@ -78,6 +78,12 @@ export class RepoStore {
 
     void this.#run(repoId)
     return { repoId, cached: false }
+  }
+
+  async facts(repoId: string): Promise<Facts | undefined> {
+    const entry = this.#entries.get(repoId)
+    if (!entry || entry.status !== 'ready') return undefined
+    return buildFacts({ dir: entry.dir, url: entry.url, owner: entry.owner, name: entry.name })
   }
 
   get(repoId: string): RepoSnapshot | undefined {

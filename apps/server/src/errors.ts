@@ -8,6 +8,7 @@ export type ErrorCode =
   | 'NETWORK'
   | 'LLM_UNAVAILABLE'
   | 'BAD_REQUEST'
+  | 'NOT_READY'
 
 interface ErrorSpec {
   status: number
@@ -55,6 +56,11 @@ const TAXONOMY: Record<ErrorCode, ErrorSpec> = {
     status: 503,
     message: 'The language model is unavailable.',
     hint: 'Deterministic facts are still shown.',
+  },
+  NOT_READY: {
+    status: 409,
+    message: 'This repository is still being processed.',
+    hint: 'Wait for the ready event, then retry.',
   },
   BAD_REQUEST: {
     status: 400,
