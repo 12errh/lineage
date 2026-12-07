@@ -17,8 +17,9 @@ function Graph({ commits, selected, animate }: { commits: Commit[]; selected: st
   const w = PAD * 2 + (L.laneCount - 1) * LANE;
   const o = { rowH: ROW, laneW: LANE, x0: PAD, y0: ROW / 2 };
   const selRow = commits.findIndex((c) => c.sha === selected);
+  // Lift the graph above row highlights so hover/selection backgrounds cannot cover the lane dots.
   return (
-    <svg className="pointer-events-none absolute top-0 left-0" width={w} height={commits.length * ROW} fill="none" aria-hidden>
+    <svg className="pointer-events-none absolute top-0 left-0 z-10" width={w} height={commits.length * ROW} fill="none" aria-hidden>
       {L.edges.map((e) => (
         <motion.path key={`${commits[e.fromRow].sha}-${commits[e.toRow].sha}`} d={edgePath(e, o)} stroke={laneColor(e.lane)} strokeWidth={2} strokeLinecap="round"
           initial={animate && !reduce ? { pathLength: 0 } : false} animate={{ pathLength: 1 }}
