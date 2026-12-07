@@ -4,7 +4,7 @@ import { ArrowRight, Check, GitMerge, Loader2, ShieldAlert, Sparkles, X } from "
 import type { RangeSummaryResult } from "@raswar/shared";
 import { useApp } from "../store";
 import { ApiError, explainRange, type RangeProgress } from "../lib/api";
-import { Avatar, Button, IconButton, SPRING, SPRING_FAST, Tag, useOutside } from "./ui";
+import { Avatar, Button, IconButton, SPRING, SPRING_FAST, Tag, useOutside, useSurfaceMotion } from "./ui";
 import { CiteChip } from "./Cites";
 import { Select } from "./Select";
 
@@ -54,6 +54,7 @@ export function RangeDialog() {
   const [res, setRes] = useState<RangeSummaryResult | null>(null);
   const [error, setError] = useState<{ message: string; hint: string } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
+  const surfaceMotion = useSurfaceMotion(ref);
   const abort = useRef<AbortController | null>(null);
   const close = () => { abort.current?.abort(); setRange(false); };
   useOutside(ref, close, range);
@@ -102,8 +103,9 @@ export function RangeDialog() {
   return (
     <AnimatePresence>
       {range && (
-        <motion.div className="fixed inset-0 z-50 grid place-items-start justify-items-center overflow-y-auto bg-black/35 p-4 pt-[8vh] backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.15 } }}>
-          <motion.div ref={ref} role="dialog" aria-label="Range summary" initial={{ opacity: 0, scale: 0.95, y: -8, filter: "blur(10px)" }} animate={{ opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0, scale: 0.97, filter: "blur(6px)", transition: { duration: 0.14 } }} transition={SPRING_FAST}
+        <motion.div className="fixed inset-0 z-50 grid place-items-start justify-items-center overflow-y-auto bg-black/40 p-4 pt-[8vh]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
+          <motion.div ref={ref} role="dialog" aria-label="Range summary" initial={{ opacity: 0, scale: 0.96, y: -6 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.985, y: -4, transition: { duration: 0.12, ease: "easeOut" } }} transition={SPRING_FAST}
+            {...surfaceMotion}
             style={{ transformOrigin: "top center" }} className="material-thick shadow-pop w-full max-w-[640px] rounded-[18px] border-t border-white/40">
             <div className="flex items-center justify-between px-5 pt-4">
               <div className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-control-lg bg-brand-soft text-brand"><Sparkles size={14} /></span><h2 className="text-[16px] font-semibold tracking-[-0.01em]">Summarize a range</h2></div>
@@ -180,7 +182,7 @@ export function RangeDialog() {
                         {res.files.map((f) => (
                           <li key={f.path} className="flex items-center gap-3 text-[12.5px]">
                             <span className="min-w-0 flex-1 truncate font-mono">{f.path}</span>
-                            <span className="h-1.5 w-24 overflow-hidden rounded-full bg-hover"><motion.span className="block h-full rounded-full bg-brand" initial={{ width: 0 }} animate={{ width: `${(f.churn / res.files[0]!.churn) * 100}%` }} transition={SPRING} /></span>
+                            <span className="h-1.5 w-24 overflow-hidden rounded-full bg-hover"><motion.span className="block h-full w-full origin-left rounded-full bg-brand" initial={{ scaleX: 0 }} animate={{ scaleX: f.churn / res.files[0]!.churn }} transition={SPRING} /></span>
                             <span className="w-10 text-right font-mono text-[11.5px] text-ink-3 tabular-nums">{f.churn}</span>
                           </li>
                         ))}

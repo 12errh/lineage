@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, CircleAlert, Eye, EyeOff, KeyRound, Loader2, RefreshCw } from "lucide-react";
 import { useApp } from "../store";
-import { Button, SPRING_FAST, useOutside } from "./ui";
+import { Button, SPRING_FAST, useOutside, useSurfaceMotion } from "./ui";
 import { applyLlmSettings, getLlmModels } from "../lib/api";
 import { cn } from "../utils/cn";
 import { Select } from "./Select";
@@ -22,6 +22,7 @@ export function AiStatusDot({ status }: { status: string }) {
 export function SettingsPopover() {
   const { settings, setSettings, llm, setLlm, runtime, flash } = useApp();
   const ref = useRef<HTMLDivElement>(null);
+  const surfaceMotion = useSurfaceMotion(ref);
   const [key, setKey] = useState("");
   const [show, setShow] = useState(false);
   const [model, setModel] = useState(llm.model || MODELS[0]);
@@ -75,10 +76,11 @@ export function SettingsPopover() {
         <motion.div
           ref={ref}
           role="dialog" aria-label="AI settings"
-          initial={{ opacity: 0, scale: 0.94, filter: "blur(10px)" }}
-          animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
-          exit={{ opacity: 0, scale: 0.96, filter: "blur(6px)", transition: { duration: 0.14 } }}
+          initial={{ opacity: 0, scale: 0.97, y: -4 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.985, y: -3, transition: { duration: 0.1, ease: "easeOut" } }}
           transition={SPRING_FAST}
+          {...surfaceMotion}
           style={{ transformOrigin: "top right" }}
           className="material-thick shadow-pop absolute top-[calc(100%+8px)] right-0 z-50 w-[360px] max-w-[calc(100vw-24px)] rounded-[14px] border-t border-white/40 p-4"
         >

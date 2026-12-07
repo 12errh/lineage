@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode, type RefObject } from "react";
 import { cn } from "../utils/cn";
 import { AUTHORS } from "../lib/data";
 
@@ -6,6 +6,30 @@ import { AUTHORS } from "../lib/data";
 export const SPRING = { type: "spring", bounce: 0, duration: 0.4 } as const;
 export const SPRING_FAST = { type: "spring", bounce: 0, duration: 0.28 } as const;
 export const SPRING_SHEET = { type: "spring", bounce: 0.15, duration: 0.45 } as const;
+
+/**
+ * Drop the expensive backdrop filter while a glass surface is moving, then restore it.
+ * The timer is a safety net for interrupted exits, where Motion never reports completion.
+ */
+export function useSurfaceMotion(ref: RefObject<HTMLElement | null>) {
+  const timer = useRef<number | undefined>(undefined);
+  const settle = () => {
+    window.clearTimeout(timer.current);
+    ref.current?.classList.remove("surface-animating");
+  };
+  const start = () => {
+    ref.current?.classList.add("surface-animating");
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(settle, 600);
+  };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return {
+    onAnimationStart: start,
+    onAnimationComplete: settle,
+    onLayoutAnimationStart: start,
+    onLayoutAnimationComplete: settle,
+  };
+}
 
 export function Logo({ size = 22, className }: { size?: number; className?: string }) {
   return (

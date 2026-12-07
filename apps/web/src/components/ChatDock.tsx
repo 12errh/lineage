@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp, Boxes, Check, GitCommitHorizontal, Globe2, Loader2, MessageCircle, ShieldQuestion, Sparkles, X } from "lucide-react";
 import { useApp } from "../store";
@@ -55,6 +55,26 @@ export default function ChatDock() {
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const id = useRef(0);
+  // The dock morphs through Motion layout projection, which does not emit animation
+  // callbacks. Keep the expensive glass blur off for the morph window, then restore it.
+  const [morphing, setMorphing] = useState(false);
+  const exitSurface = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    setMorphing(true);
+    // AnimatePresence freezes the exiting panel with its previous className, so the
+    // class prop alone never reaches the closing surface. Mark the live node directly.
+    if (!chat) {
+      const el = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Chat"]');
+      if (el) { exitSurface.current = el; el.classList.add("surface-animating"); }
+    }
+    const timer = window.setTimeout(() => {
+      setMorphing(false);
+      exitSurface.current?.classList.remove("surface-animating");
+      exitSurface.current = null;
+    }, 520);
+    return () => window.clearTimeout(timer);
+  }, [chat]);
+  const morph = morphing ? "surface-animating" : undefined;
   const scroll = () => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight; };
 
   useEffect(() => { if (chat) setTimeout(() => input.current?.focus(), 150); }, [chat]);
@@ -98,12 +118,12 @@ export default function ChatDock() {
       <AnimatePresence mode="popLayout" initial={false}>
         {!chat ? (
           <motion.button key="pill" layoutId="dock" onClick={() => setChat(true)} transition={SPRING} style={{ borderRadius: 999 }}
-            className="material-thick shadow-pop press pointer-events-auto flex h-12 w-[min(440px,100%)] items-center gap-3 border-[0.5px] border-line-strong pr-3 pl-4 text-left text-[14px] text-ink-3 hover:text-ink">
+            className={cn("material-thick shadow-pop press pointer-events-auto flex h-12 w-[min(440px,100%)] items-center gap-3 border-[0.5px] border-line-strong pr-3 pl-4 text-left text-[14px] text-ink-3 hover:text-ink", morph)}>
             <MessageCircle size={16} />Ask about this {scope.kind === "global" ? "repository" : scope.kind}…<Kbd className="ml-auto">/</Kbd>
           </motion.button>
         ) : (
           <motion.div key="panel" layoutId="dock" transition={SPRING} style={{ borderRadius: 20 }} role="dialog" aria-label="Chat"
-            className="material-thick shadow-pop pointer-events-auto flex max-h-[min(620px,70vh)] w-[min(600px,100%)] flex-col overflow-hidden border-[0.5px] border-line-strong">
+            className={cn("material-thick shadow-pop pointer-events-auto flex max-h-[min(620px,70vh)] w-[min(600px,100%)] flex-col overflow-hidden border-[0.5px] border-line-strong", morph)}>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1 }} className="flex min-h-0 flex-1 flex-col">
               <div className="flex items-center gap-1.5 px-3 pt-3">
                 <div className="flex items-center gap-0.5 rounded-full bg-hover p-0.5" role="tablist" aria-label="Chat scope">

@@ -5,7 +5,7 @@ import { useApp } from "../store";
 import { AUTHORS } from "../lib/data";
 import { searchCommits as searchApi } from "../lib/api";
 import type { SearchHit } from "@raswar/shared";
-import { Kbd, SPRING_FAST } from "./ui";
+import { Kbd, SPRING_FAST, useSurfaceMotion } from "./ui";
 import { cn } from "../utils/cn";
 
 interface Item { id: string; group: string; label: string; hint?: string; icon: typeof Search; run: () => void }
@@ -17,6 +17,8 @@ export default function CommandPalette() {
   const [idx, setIdx] = useState(0);
   const [hits, setHits] = useState<SearchHit[]>([]);
   const list = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  const surfaceMotion = useSurfaceMotion(dialog);
   useEffect(() => { if (palette) { setQ(""); setIdx(0); setHits([]); } }, [palette]);
 
   useEffect(() => {
@@ -68,8 +70,10 @@ export default function CommandPalette() {
   return (
     <AnimatePresence>
       {palette && (
-        <motion.div className="fixed inset-0 z-[60] grid place-items-start justify-items-center bg-black/35 p-4 pt-[14vh] backdrop-blur-[2px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} onPointerDown={(e) => e.target === e.currentTarget && setPalette(false)}>
-          <motion.div role="dialog" aria-label="Command palette" initial={{ opacity: 0, scale: 0.95, y: -10, filter: "blur(10px)" }} animate={{ opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }} exit={{ opacity: 0, scale: 0.97, filter: "blur(6px)", transition: { duration: 0.12 } }} transition={SPRING_FAST}
+        <motion.div className="fixed inset-0 z-[60] grid place-items-start justify-items-center bg-black/40 p-4 pt-[14vh]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }} onPointerDown={(e) => e.target === e.currentTarget && setPalette(false)}>
+          <motion.div ref={dialog} role="dialog" aria-label="Command palette" initial={{ opacity: 0, scale: 0.97, y: -6 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.99, y: -3, transition: { duration: 0.1, ease: "easeOut" } }} transition={SPRING_FAST}
+            {...surfaceMotion}
+            style={{ transformOrigin: "top center" }}
             className="material-thick shadow-pop w-full max-w-[600px] overflow-hidden rounded-[18px] border-t border-white/40">
             <div className="flex h-14 items-center gap-3 border-b-[0.5px] border-line px-4">
               <Search size={17} className="text-ink-3" />
