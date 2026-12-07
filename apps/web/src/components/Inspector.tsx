@@ -4,19 +4,34 @@ import { BadgeCheck, Check, ChevronRight, Copy, GitMerge, Info, RotateCw, Shield
 import { useApp } from "../store";
 import { AUTHORS, fmtDate, stats, type Commit, type FileChange } from "../lib/data";
 import { explain, heuristicExplain, type Block } from "../lib/ai";
-import { LIMIT, patchFor } from "../lib/diff";
+import { LIMIT, parsePatch } from "../lib/diff";
 import { Parts, countUnits, sliceParts } from "./Cites";
 import { Avatar, Button, Segmented, SPRING, Skeleton, Tag, useCopy, useStream } from "./ui";
 import { cn } from "../utils/cn";
 
 // ───────── Diff ─────────
 function Diff({ sha, file }: { sha: string; file: FileChange }) {
-  const [ready, setReady] = useState(false);
-  useEffect(() => { setReady(false); const t = setTimeout(() => setReady(true), 320); return () => clearTimeout(t); }, [sha, file.path]);
-  const p = useMemo(() => (ready ? patchFor(sha, file) : null), [ready, sha, file]);
-  if (!p) return (
+  const { patches, loadPatch } = useApp();
+  const state = patches[`${sha}:${file.path}`];
+  useEffect(() => { loadPatch(sha, file.path); }, [sha, file.path]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!state || state.status === "loading") return (
     <div className="space-y-2 p-3" aria-busy aria-label="Loading patch">{[70, 90, 55, 80, 40].map((w, i) => <Skeleton key={i} className="h-3.5" style={{ width: `${w}%` }} />)}</div>
   );
+  if (state.status === "error") return (
+    <div className="flex items-start gap-2 p-3 font-sans text-[12.5px] leading-[18px] text-ink-2">
+      <TriangleAlert size={14} className="mt-px shrink-0 text-err" />
+      <span className="flex-1">{state.error}</span>
+      <Button size="sm" variant="ghost" onClick={() => loadPatch(sha, file.path, true)}><RotateCw size={12} />Retry</Button>
+    </div>
+  );
+  if (state.data.binary) return (
+    <div className="flex items-center gap-2 p-3 font-sans text-[12.5px] text-ink-2"><Info size={14} className="text-ink-3" />Binary file — changes are not shown.</div>
+  );
+
+  const p = parsePatch(state.data.patch);
+  if (p.lines.length === 0) return <div className="p-3 font-sans text-[12.5px] text-ink-2">No textual changes for this path.</div>;
+
   return (
     <div className="overflow-x-auto font-mono text-[12px] leading-[19px]">
       <table className="w-full min-w-max border-collapse">
@@ -34,9 +49,9 @@ function Diff({ sha, file }: { sha: string; file: FileChange }) {
           )}
         </tbody>
       </table>
-      {p.truncated && (
+      {state.data.truncated && (
         <div className="flex items-center gap-2 border-t-[0.5px] border-line bg-warn-soft px-3 py-2 font-sans text-[12.5px] text-warn">
-          <TriangleAlert size={13} />Truncated — showing the first {LIMIT} of {p.total.toLocaleString()} lines.
+          <TriangleAlert size={13} />Truncated — showing the first {LIMIT} lines.
         </div>
       )}
     </div>
@@ -153,9 +168,16 @@ function Explain({ c }: { c: Commit }) {
 
 // ───────── Inspector ─────────
 export function Inspector() {
-  const { sha, selectCommit, file, setFile, bySha } = useApp();
+  const { sha, selectCommit, file, setFile, bySha, details, loadDetail } = useApp();
   const c = bySha[sha];
+  useEffect(() => { if (c) loadDetail(sha); }, [sha]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!c) return <div className="p-5 text-[13px] text-ink-3">This commit is not on the loaded graph.</div>;
+  const state = details[sha];
+  const files: FileChange[] = state?.status === "ready"
+    ? state.data.files.map((f) => ({ path: f.path, add: f.additions, del: f.deletions, status: f.status === "A" ? "A" : f.status === "D" ? "D" : "M" }))
+    : [];
+  const fileCount = state?.status === "ready" ? files.length : (c.stats?.files ?? 0);
+  const enriched = state?.status === "ready" ? { ...c, files } : c;
   const [tab, setTab] = useState<"explain" | "files">("explain");
   const { copied, copy } = useCopy();
   const s = stats(c);
@@ -202,14 +224,21 @@ export function Inspector() {
                 <GitMerge size={14} className="mt-px shrink-0" />Counts and files are the <strong className="font-semibold">first-parent diff</strong> — exactly what {c.parents[0]} gained from this merge.
               </div>
             )}
-            <Segmented className="mt-4" value={tab} onChange={setTab} options={[{ v: "explain", label: <span className="inline-flex items-center gap-1.5"><Sparkles size={12} />Explain</span> }, { v: "files", label: `Files · ${c.files.length}` }]} />
+            <Segmented className="mt-4" value={tab} onChange={setTab} options={[{ v: "explain", label: <span className="inline-flex items-center gap-1.5"><Sparkles size={12} />Explain</span> }, { v: "files", label: `Files · ${fileCount}` }]} />
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-24">
-            {tab === "explain" ? <Explain key={c.sha} c={c} /> : (
+            {tab === "explain" ? <Explain key={c.sha} c={enriched} /> : (
               <div className="space-y-2">
-                {c.files.map((f) => <FileRow key={f.path} sha={c.sha} f={f} open={file === f.path} onToggle={() => setFile(file === f.path ? null : f.path)} />)}
-                <p className="px-1 pt-1 text-[12px] text-ink-4">Patches load on demand and truncate at {LIMIT} lines.</p>
+                {state?.status === "error" && (
+                  <div className="flex items-start gap-2 rounded-control-lg bg-hover px-3 py-2.5 text-[12.5px] leading-[18px] text-ink-2">
+                    <TriangleAlert size={14} className="mt-px shrink-0 text-err" /><span className="flex-1">{state.error}</span>
+                    <Button size="sm" variant="ghost" onClick={() => loadDetail(sha, true)}><RotateCw size={12} />Retry</Button>
+                  </div>
+                )}
+                {(!state || state.status === "loading") && files.length === 0 && [0, 1, 2].map((i) => <Skeleton key={i} className="h-10 rounded-[10px]" />)}
+                {files.map((f) => <FileRow key={f.path} sha={c.sha} f={f} open={file === f.path} onToggle={() => setFile(file === f.path ? null : f.path)} />)}
+                {(state?.status === "ready" || files.length > 0) && <p className="px-1 pt-1 text-[12px] text-ink-4">Patches load on demand and truncate at {LIMIT} lines.</p>}
               </div>
             )}
           </div>

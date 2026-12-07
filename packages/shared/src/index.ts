@@ -32,6 +32,32 @@ export interface GraphRef {
   isRemote: boolean
 }
 
+export interface CommitFile {
+  path: string
+  additions: number
+  deletions: number
+  status: string
+}
+
+export interface CommitDetail {
+  sha: string
+  subject: string
+  body: string
+  author: { name: string; email: string }
+  date: string
+  parents: string[]
+  isMerge: boolean
+  files: CommitFile[]
+}
+
+export interface FileDiff {
+  sha: string
+  path: string
+  patch: string
+  truncated: boolean
+  binary: boolean
+}
+
 export interface CommitsResponse {
   repoId: string
   total: number

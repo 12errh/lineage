@@ -14,7 +14,7 @@ theme names, never raw hex values.
 |---|---|
 | Landing + intake | **wired** to `POST /api/repos`, SSE phases and the repo snapshot |
 | History graph | **wired** to `GET /api/repos/:id/commits`; real SHAs, parents, lanes, refs, authors, per-commit ± stats |
-| Inspector (commit) | **wired** to the commit row: identity, date, parents, real stats; file list/diff arrive in slice 5 |
+| Inspector (commit) | **wired**: identity, date, parents, real stats; file list comes from the first-parent diff and each patch is fetched lazily (400-line cap) |
 | Search + branch/author/date filters | UI present; server filtering arrives in slice 6 |
 | Modules, Insights, Chat, Range summary, Settings, command palette | **mock** — replaced slice by slice |
 

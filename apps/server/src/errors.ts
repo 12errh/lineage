@@ -9,6 +9,8 @@ export type ErrorCode =
   | 'LLM_UNAVAILABLE'
   | 'BAD_REQUEST'
   | 'NOT_READY'
+  | 'COMMIT_NOT_FOUND'
+  | 'FILE_NOT_FOUND'
 
 interface ErrorSpec {
   status: number
@@ -29,7 +31,7 @@ const TAXONOMY: Record<ErrorCode, ErrorSpec> = {
   },
   PRIVATE: {
     status: 403,
-    message: 'This repository is private. Raswar only reads public repositories.',
+    message: 'This repository is private. Lineage only reads public repositories.',
     hint: 'Use a public repository, or make this one public.',
   },
   EMPTY: {
@@ -66,6 +68,16 @@ const TAXONOMY: Record<ErrorCode, ErrorSpec> = {
     status: 400,
     message: 'The request is missing or malformed.',
     hint: 'Send JSON with the expected fields.',
+  },
+  COMMIT_NOT_FOUND: {
+    status: 404,
+    message: 'That commit is not in this repository.',
+    hint: 'Reload the graph and pick a commit from it.',
+  },
+  FILE_NOT_FOUND: {
+    status: 404,
+    message: 'That file is not part of this commit.',
+    hint: 'Pick a file from the commit’s file list.',
   },
 }
 

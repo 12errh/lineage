@@ -87,3 +87,13 @@ export function makeEmptyBareRepo(base: string): string {
   git(dir, ['init', '--bare'])
   return dir
 }
+
+export function makeBigDiffRepo(base: string): string {
+  const dir = join(base, 'bigdiff-repo')
+  mkdirSync(dir, { recursive: true })
+  git(dir, ['init', '-b', 'main'])
+  const lines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}\n`).join('')
+  commit(dir, 'B1: seed fifty lines', 'big.txt', lines(50), '2024-01-01T00:00:00Z')
+  commit(dir, 'B2: rewrite to five hundred', 'big.txt', lines(500), '2024-01-02T00:00:00Z')
+  return dir
+}

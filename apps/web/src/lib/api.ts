@@ -1,4 +1,4 @@
-import type { CommitsResponse } from '@raswar/shared'
+import type { CommitDetail, CommitsResponse, FileDiff } from '@raswar/shared'
 
 export class ApiError extends Error {
   readonly code: string
@@ -31,6 +31,14 @@ export async function getRepo(repoId: string): Promise<RepoSnapshot> {
 
 export async function getCommits(repoId: string): Promise<CommitsResponse> {
   return body(await fetch(`/api/repos/${encodeURIComponent(repoId)}/commits`))
+}
+
+export async function getCommitDetail(repoId: string, sha: string): Promise<CommitDetail> {
+  return body(await fetch(`/api/repos/${encodeURIComponent(repoId)}/commits/${encodeURIComponent(sha)}`))
+}
+
+export async function getCommitDiff(repoId: string, sha: string, path: string): Promise<FileDiff> {
+  return body(await fetch(`/api/repos/${encodeURIComponent(repoId)}/commits/${encodeURIComponent(sha)}/diff?path=${encodeURIComponent(path)}`))
 }
 
 export interface RepoSnapshot {

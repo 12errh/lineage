@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AUTHORS, BRANCHES, BY_SHA, COMMITS, type Commit } from "./lib/data";
 import { adaptCommits, type RepoSummary } from "./lib/adapt";
-import { getCommits } from "./lib/api";
+import { getCommitDetail, getCommitDiff, getCommits } from "./lib/api";
+import type { CommitDetail, FileDiff } from "@raswar/shared";
 import type { Scope } from "./lib/ai";
 
 export type View = "history" | "modules" | "insights";
@@ -9,6 +10,7 @@ export interface Filters { q: string; branch: string; author: string; path: stri
 export const NO_FILTERS: Filters = { q: "", branch: "", author: "", path: "", range: "all" };
 export interface LLM { baseUrl: string; model: string; provider: string; status: "none" | "checking" | "reachable" | "unreachable" }
 export type GraphState = "idle" | "loading" | "ready" | "error";
+export type LoadState<T> = { status: "loading" } | { status: "ready"; data: T } | { status: "error"; error: string };
 
 interface Ctx {
   stage: "landing" | "workspace";
@@ -21,6 +23,10 @@ interface Ctx {
   authors: typeof AUTHORS;
   graph: GraphState;
   graphError: string | null;
+  details: Record<string, LoadState<CommitDetail>>;
+  patches: Record<string, LoadState<FileDiff>>;
+  loadDetail: (sha: string, force?: boolean) => void;
+  loadPatch: (sha: string, path: string, force?: boolean) => void;
   view: View; setView: (v: View) => void;
   sha: string; selectCommit: (sha: string, file?: string) => void;
   file: string | null; setFile: (f: string | null) => void;
@@ -46,6 +52,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [branches, setBranches] = useState<string[]>(BRANCHES);
   const [graph, setGraph] = useState<GraphState>("idle");
   const [graphError, setGraphError] = useState<string | null>(null);
+  const [details, setDetails] = useState<Record<string, LoadState<CommitDetail>>>({});
+  const [patches, setPatches] = useState<Record<string, LoadState<FileDiff>>>({});
+  const detailInflight = useRef(new Set<string>());
+  const patchInflight = useRef(new Set<string>());
   const [view, setView] = useState<View>("history");
   const [sha, setSha] = useState(COMMITS[0].sha);
   const [file, setFile] = useState<string | null>(null);
@@ -75,6 +85,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const flash = useCallback((m: string) => { setToast(m); window.setTimeout(() => setToast((t) => (t === m ? null : t)), 2400); }, []);
   const selectCommit = useCallback((s: string, f?: string) => { setSha(s); setFile(f ?? null); setView("history"); }, []);
+  const loadDetail = useCallback((s: string, force = false) => {
+    const repoId = repo?.id;
+    if (!repoId) return;
+    if (!force && details[s]) return;
+    if (detailInflight.current.has(s)) return;
+    detailInflight.current.add(s);
+    setDetails((prev) => ({ ...prev, [s]: { status: "loading" } }));
+    void getCommitDetail(repoId, s)
+      .then((data) => setDetails((prev) => ({ ...prev, [s]: { status: "ready", data } })))
+      .catch((error: unknown) => {
+        detailInflight.current.delete(s);
+        setDetails((prev) => ({ ...prev, [s]: { status: "error", error: error instanceof Error ? error.message : "commit unavailable" } }));
+      });
+  }, [repo, details]);
+  const loadPatch = useCallback((s: string, path: string, force = false) => {
+    const repoId = repo?.id;
+    if (!repoId) return;
+    const key = `${s}:${path}`;
+    if (!force && patches[key]) return;
+    if (patchInflight.current.has(key)) return;
+    patchInflight.current.add(key);
+    setPatches((prev) => ({ ...prev, [key]: { status: "loading" } }));
+    void getCommitDiff(repoId, s, path)
+      .then((data) => setPatches((prev) => ({ ...prev, [key]: { status: "ready", data } })))
+      .catch((error: unknown) => {
+        patchInflight.current.delete(key);
+        setPatches((prev) => ({ ...prev, [key]: { status: "error", error: error instanceof Error ? error.message : "patch unavailable" } }));
+      });
+  }, [repo, patches]);
   const scope: Scope = scopeKind === "commit" ? { kind: "commit", sha } : scopeKind === "module" && mod ? { kind: "module", id: mod } : { kind: "global" };
 
   const enterWorkspace = useCallback((next: RepoSummary) => {
@@ -83,6 +122,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setView("history");
     setGraph("loading");
     setGraphError(null);
+    setDetails({});
+    setPatches({});
+    detailInflight.current.clear();
+    patchInflight.current.clear();
     void (async () => {
       try {
         const response = await getCommits(next.id);
@@ -105,12 +148,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Ctx>(() => ({
     stage, setStage, repo, enterWorkspace, commits, bySha, branches, authors: AUTHORS, graph, graphError,
     view, setView, sha, selectCommit, file, setFile, mod, selectModule: setMod,
+    details, patches, loadDetail, loadPatch,
     filters, setFilters: (f) => setF((p) => ({ ...p, ...f })), resetFilters: () => setF(NO_FILTERS),
     theme, toggleTheme: () => setTheme((t) => (t === "dark" ? "light" : "dark")),
     palette, setPalette, range, setRange, chat, setChat, scope,
     setScopeKind: (k) => setScopeKind(k === "module" && !mod ? "global" : k),
     llm, setLlm: (l) => setL((p) => ({ ...p, ...l })), settings, setSettings, toast, flash,
-  }), [stage, repo, enterWorkspace, commits, bySha, branches, graph, graphError, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, llm, settings, toast, selectCommit, flash]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [stage, repo, enterWorkspace, commits, bySha, branches, graph, graphError, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <C.Provider value={value}>{children}</C.Provider>;
 }

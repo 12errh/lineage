@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CommitsResponse } from '@raswar/shared'
+import type { CommitDetail, CommitsResponse, FileDiff } from '@raswar/shared'
 import App from '../src/App'
 
 type Listener = (event: MessageEvent<string>) => void
@@ -66,6 +66,25 @@ const GRAPH: CommitsResponse = {
   refs: [{ name: 'main', tipSha: HEAD, isRemote: false }],
 }
 
+const DETAIL: CommitDetail = {
+  sha: HEAD,
+  subject: "Merge branch 'feat/x'",
+  body: '',
+  author: { name: 'Ada Lovelace', email: 'ada@example.com' },
+  date: '2026-12-06T10:00:00Z',
+  parents: [PARENT],
+  isMerge: true,
+  files: [{ path: 'src/core.ts', additions: 12, deletions: 3, status: 'M' }],
+}
+
+const DIFF: FileDiff = {
+  sha: HEAD,
+  path: 'src/core.ts',
+  patch: '@@ -1,2 +1,3 @@\n const before = 0;\n+const next = 1;\n-const gone = 2;',
+  truncated: false,
+  binary: false,
+}
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 }
@@ -79,6 +98,8 @@ function stubFetch(): void {
     }
     if (url === '/api/repos/repo-1') return jsonResponse(SNAPSHOT)
     if (url === '/api/repos/repo-1/commits') return jsonResponse(GRAPH)
+    if (url === `/api/repos/repo-1/commits/${HEAD}`) return jsonResponse(DETAIL)
+    if (url === `/api/repos/repo-1/commits/${HEAD}/diff?path=src%2Fcore.ts`) return jsonResponse(DIFF)
     return jsonResponse({ error: { code: 'NOT_FOUND', message: 'missing', hint: '' } }, 404)
   }))
 }
@@ -106,7 +127,7 @@ beforeEach(() => {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
     value: vi.fn((query: string) => ({
-      matches: false,
+      matches: query.includes('1024'),
       media: query,
       onchange: null,
       addEventListener: vi.fn(),
@@ -132,7 +153,7 @@ describe('repository intake', () => {
     expect(screen.getByText('1.4 MB')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Open workspace/ }))
 
-    expect(await screen.findByText("Merge branch 'feat/x'")).toBeTruthy()
+    expect((await screen.findAllByText("Merge branch 'feat/x'")).length).toBeGreaterThan(0)
     expect(screen.getByText('feat: real commit')).toBeTruthy()
     expect(screen.getAllByText(/Grace/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/Ada Lovelace/).length).toBeGreaterThan(0)
@@ -140,6 +161,11 @@ describe('repository intake', () => {
     expect(screen.getAllByText(/\+12/).length).toBeGreaterThan(0)
     expect(screen.getAllByText('bbbbbbb').length).toBeGreaterThan(0)
     expect(FakeEventSource.instances[0]!.closed).toBe(true)
+
+    fireEvent.click(await screen.findByRole('tab', { name: /Files/ }))
+    fireEvent.click(await screen.findByText('core.ts'))
+    expect(await screen.findByText('const next = 1;')).toBeTruthy()
+    expect(screen.getByText('const before = 0;')).toBeTruthy()
   })
 
   it('rejects a non-GitHub URL without calling the API', () => {
