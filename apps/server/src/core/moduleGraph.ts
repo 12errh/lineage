@@ -116,6 +116,10 @@ function readAliases(files: SourceFile[], contents: Map<string, string>): AliasR
 function resolvePath(base: string, files: Set<string>): string | undefined {
   const clean = posix.normalize(base)
   if (files.has(clean)) return clean
+  if (/\.(js|jsx|mjs|cjs)$/.test(clean)) {
+    const stem = clean.replace(/\.(js|jsx|mjs|cjs)$/, '')
+    for (const ext of TS_EXTS) if (files.has(stem + ext)) return stem + ext
+  }
   for (const ext of TS_EXTS) if (files.has(clean + ext)) return clean + ext
   for (const ext of TS_EXTS) if (files.has(`${clean}/index${ext}`)) return `${clean}/index${ext}`
   return undefined
@@ -198,7 +202,20 @@ function pyDotted(path: string): string {
   return base.endsWith('/__init__') ? base.slice(0, -'/__init__'.length) : base
 }
 
-function resolvePy(spec: string, from: string, pyFiles: Set<string>): string | undefined {
+const PY_SOURCE_ROOTS = new Set(['src', 'lib', 'python', 'source'])
+
+function pyModuleMap(pyFiles: Set<string>): Map<string, string> {
+  const map = new Map<string, string>()
+  for (const path of pyFiles) {
+    const dotted = pyDotted(path)
+    const parts = dotted.split('/')
+    map.set(dotted, path)
+    if (parts.length > 1 && PY_SOURCE_ROOTS.has(parts[0]!)) map.set(parts.slice(1).join('/'), path)
+  }
+  return map
+}
+
+function resolvePy(spec: string, from: string, pyFiles: Set<string>, pyModules: Map<string, string>): string | undefined {
   const relative = /^(\.+)(.*)$/.exec(spec)
   if (relative) {
     const level = relative[1]?.length ?? 1
@@ -208,7 +225,8 @@ function resolvePy(spec: string, from: string, pyFiles: Set<string>): string | u
     const candidate = [...parts, ...rest].join('/')
     return resolvePyPath(candidate, pyFiles)
   }
-  return resolvePyPath(spec.replace(/\./g, '/'), pyFiles)
+  const dotted = spec.replace(/\./g, '/')
+  return pyModules.get(dotted) ?? resolvePyPath(dotted, pyFiles)
 }
 
 function resolvePyPath(candidate: string, pyFiles: Set<string>): string | undefined {
@@ -236,6 +254,7 @@ export async function buildModuleGraph(root: string): Promise<ModuleGraph> {
   const contents = new Map<string, string>()
   const jsFiles = new Set(files.filter((file) => JS_EXTS.has(file.ext)).map((file) => file.path))
   const pyFiles = new Set(files.filter((file) => file.ext === '.py').map((file) => file.path))
+  const pyModules = pyModuleMap(pyFiles)
   let budget = READ_BUDGET
 
   for (const file of files) {
@@ -310,7 +329,7 @@ export async function buildModuleGraph(root: string): Promise<ModuleGraph> {
       const match = /^\s*(?:from\s+([.\w]+)\s+import|import\s+([\w.]+))/.exec(line)
       const spec = match?.[1] ?? match?.[2]
       if (!spec) return
-      const target = resolvePy(spec, file.path, pyFiles)
+      const target = resolvePy(spec, file.path, pyFiles, pyModules)
       if (target) {
         const to = moduleOf.get(target)
         if (to) addEdge(from, to, file.path, index + 1, spec)

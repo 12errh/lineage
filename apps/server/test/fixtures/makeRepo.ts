@@ -126,3 +126,40 @@ export function makeMultilangRepo(base: string): string {
   git(dir, ['commit', '-m', 'ML: three-language fixture'], '2024-01-01T00:00:00Z')
   return dir
 }
+
+/** Python `src/` layout: absolute imports must resolve without the src prefix. */
+export function makeSrcLayoutRepo(base: string): string {
+  const dir = join(base, 'srclayout-repo')
+  mkdirSync(dir, { recursive: true })
+  git(dir, ['init', '-b', 'main'])
+  const files: Record<string, string> = {
+    'src/pyapp/__init__.py': 'from .core import run\n',
+    'src/pyapp/core.py': 'def run():\n    return 1\n',
+    'tests/test_app.py': 'import pyapp.core\n\n\ndef test_run():\n    assert pyapp.core.run() == 1\n',
+  }
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(join(dir, path, '..'), { recursive: true })
+    writeFileSync(join(dir, path), content)
+  }
+  git(dir, ['add', '-A'], '2024-01-01T00:00:00Z')
+  git(dir, ['commit', '-m', 'PY: src layout'], '2024-01-01T00:00:00Z')
+  return dir
+}
+
+/** NodeNext-style import: `import ... from "./x.js"` resolving to a .ts source. */
+export function makeNodeNextRepo(base: string): string {
+  const dir = join(base, 'nodenext-repo')
+  mkdirSync(dir, { recursive: true })
+  git(dir, ['init', '-b', 'main'])
+  const files: Record<string, string> = {
+    'lib/src/index.ts': 'export const value = 1\n',
+    'tests/use.test.ts': 'import { value } from "../lib/src/index.js"\nexport const used = value\n',
+  }
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(join(dir, path, '..'), { recursive: true })
+    writeFileSync(join(dir, path), content)
+  }
+  git(dir, ['add', '-A'], '2024-01-01T00:00:00Z')
+  git(dir, ['commit', '-m', 'NN: nodenext'], '2024-01-01T00:00:00Z')
+  return dir
+}

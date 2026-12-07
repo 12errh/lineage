@@ -5,7 +5,7 @@ import type { ModuleGraphResponse } from '@raswar/shared'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { buildApp } from '../src/app'
 import { buildModuleGraph } from '../src/core/moduleGraph'
-import { makeMultilangRepo } from './fixtures/makeRepo'
+import { makeMultilangRepo, makeNodeNextRepo, makeSrcLayoutRepo } from './fixtures/makeRepo'
 
 let base: string
 let repoPath: string
@@ -20,6 +20,30 @@ afterAll(async () => {
 })
 
 describe('buildModuleGraph', () => {
+  it('maps NodeNext .js specifiers onto TypeScript sources', async () => {
+    const dir = makeNodeNextRepo(base)
+    const graph = await buildModuleGraph(dir)
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: 'tests',
+        to: 'lib/src',
+        evidence: [expect.objectContaining({ file: 'tests/use.test.ts', line: 1, spec: '../lib/src/index.js' })],
+      }),
+    )
+  })
+  it('resolves absolute Python imports through a src/ layout', async () => {
+    const dir = makeSrcLayoutRepo(base)
+    const graph = await buildModuleGraph(dir)
+    expect(graph.modules.map((module) => module.id).sort()).toEqual(['src/pyapp', 'tests'])
+    expect(graph.edges).toContainEqual(
+      expect.objectContaining({
+        from: 'tests',
+        to: 'src/pyapp',
+        evidence: [expect.objectContaining({ file: 'tests/test_app.py', line: 1, spec: 'pyapp.core' })],
+      }),
+    )
+  })
+
   it('aggregates modules by path segment and keeps import evidence', async () => {
     const graph = await buildModuleGraph(repoPath)
 

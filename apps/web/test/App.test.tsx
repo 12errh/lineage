@@ -242,6 +242,15 @@ describe('repository intake', () => {
     expect(await screen.findByText('TypeScript module · 2 files · 30 lines. Imports are resolved from source, not guessed.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: '← All modules' }))
     expect(await screen.findByText('express')).toBeTruthy()
+
+    const reset = screen.getByRole('button', { name: 'Reset view' })
+    const before = reset.textContent
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    expect(reset.textContent).not.toBe(before)
+    fireEvent.click(reset)
+    expect(reset.textContent).toBe('100%')
+    fireEvent.click(screen.getByRole('button', { name: 'Fit to view' }))
+    expect(reset.textContent).not.toBe('100%')
   })
 
   it('rejects a non-GitHub URL without calling the API', () => {

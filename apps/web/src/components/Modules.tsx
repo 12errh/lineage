@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronRight, CircleOff, FileCode2, Flame, Hand, Package, RefreshCcw, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ChevronRight, CircleOff, FileCode2, Flame, Hand, Maximize2, Minus, Package, Plus, RefreshCcw, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useApp } from "../store";
 import type { ModuleEdge } from "@raswar/shared";
 import { blastRadius, dependedOnBy, dependsOn, isCycleEdge, layoutModules } from "../lib/graph";
@@ -17,6 +17,9 @@ export default function Modules() {
   const [hover, setHover] = useState<{ e: ModuleEdge; x: number; y: number } | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
+  const [zoom, setZoom] = useState(1);
+  const [origin, setOrigin] = useState("50% 50%");
+  const [viewKey, setViewKey] = useState(0);
   useEffect(() => { if (modulesState === "idle") loadModules(); }, [modulesState, loadModules]);
   const loading = modulesState === "idle" || modulesState === "loading";
 
@@ -34,6 +37,36 @@ export default function Modules() {
   })), [L, byLayer, W]);
   const cyc = useMemo(() => new Set(edges.filter((e) => isCycleEdge(edges, e)).flatMap((e) => [e.from, e.to])), [edges]);
   const blastSet = useMemo(() => (mod ? new Map(blastRadius(edges, mod).map((b) => [b.id, b.depth])) : new Map<string, number>()), [edges, mod]);
+
+  const MIN_ZOOM = 0.35, MAX_ZOOM = 2.5;
+  const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
+  const fitZoom = () => {
+    const el = wrap.current;
+    if (!el) return 1;
+    return clampZoom(Math.min((el.clientWidth - 96) / W, (el.clientHeight - 96) / H, 1.5));
+  };
+  const resetView = () => { setZoom(1); setOrigin("50% 50%"); setViewKey((k) => k + 1); };
+  const fitView = () => { setZoom(fitZoom()); setOrigin("50% 50%"); setViewKey((k) => k + 1); };
+
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el || loading || modules.length === 0) return;
+    setZoom(fitZoom());
+    setOrigin("50% 50%");
+  }, [modules, loading, W, H]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const rect = el.getBoundingClientRect();
+      setOrigin(`${event.clientX - rect.left}px ${event.clientY - rect.top}px`);
+      setZoom((z) => clampZoom(z * (event.deltaY < 0 ? 1.12 : 1 / 1.12)));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [loading, modules.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const path = (e: ModuleEdge) => {
     const a = pos[e.from], b = pos[e.to];
@@ -66,7 +99,14 @@ export default function Modules() {
             <span className="flex items-center gap-1.5"><i className="h-0 w-4 border-t-2 border-dashed border-warn" />cycle</span>
           </span>
         </div>
-        <div className="material pointer-events-none absolute bottom-4 left-4 z-10 flex items-center gap-1.5 rounded-full border-[0.5px] border-line px-3 py-1.5 text-[12px] text-ink-3"><Hand size={12} />Drag to pan · click a module</div>
+        <div className="material pointer-events-none absolute bottom-4 left-4 z-10 flex items-center gap-1.5 rounded-full border-[0.5px] border-line px-3 py-1.5 text-[12px] text-ink-3"><Hand size={12} />Scroll to zoom · drag to pan · click a module</div>
+        <div className="material shadow-card absolute right-4 bottom-4 z-10 flex items-center rounded-full border-[0.5px] border-line p-0.5 text-ink-2" role="group" aria-label="Zoom controls">
+          <button onClick={() => setZoom((z) => clampZoom(z / 1.2))} aria-label="Zoom out" className="press grid size-7 place-items-center rounded-full hover:bg-hover"><Minus size={13} /></button>
+          <button onClick={resetView} aria-label="Reset view" title="Reset to 100%" className="press min-w-12 rounded-full px-1 py-1 font-mono text-[11.5px] tabular-nums hover:bg-hover">{Math.round(zoom * 100)}%</button>
+          <button onClick={() => setZoom((z) => clampZoom(z * 1.2))} aria-label="Zoom in" className="press grid size-7 place-items-center rounded-full hover:bg-hover"><Plus size={13} /></button>
+          <span className="mx-0.5 h-3.5 w-px bg-line-strong" />
+          <button onClick={fitView} aria-label="Fit to view" title="Fit graph to view" className="press grid size-7 place-items-center rounded-full hover:bg-hover"><Maximize2 size={12} /></button>
+        </div>
 
         {modulesState === "error" ? (
           <div className="grid h-full place-items-center px-6 text-center">
@@ -77,9 +117,11 @@ export default function Modules() {
         ) : modules.length === 0 ? (
           <div className="grid h-full place-items-center px-6 text-center"><p className="max-w-sm text-[13px] leading-5 text-ink-3">No supported source files were found. Lineage maps TypeScript, JavaScript, Python and Java today.</p></div>
         ) : (
-          <motion.div drag dragElastic={0.12} dragMomentum dragTransition={{ power: 0.25, timeConstant: 260 }} dragConstraints={{ left: -240, right: 240, top: -160, bottom: 160 }}
+          <div className="absolute inset-0 grid place-items-center overflow-hidden pt-14 pb-14">
+          <div style={{ transform: `scale(${zoom})`, transformOrigin: origin }}>
+          <motion.div key={viewKey} drag dragElastic={0.12} dragMomentum dragTransition={{ power: 0.25, timeConstant: 260 }} dragConstraints={{ left: -Math.max(240, W / 3), right: Math.max(240, W / 3), top: -Math.max(160, H / 3), bottom: Math.max(160, H / 3) }}
             onDragStart={() => { dragging.current = true; setHover(null); }} onDragEnd={() => setTimeout(() => (dragging.current = false), 0)}
-            className="relative mx-auto mt-20 cursor-grab active:cursor-grabbing" style={{ width: W, height: H }} onClick={() => !dragging.current && selectModule(null)}>
+            className="relative cursor-grab active:cursor-grabbing" style={{ width: W, height: H }} onClick={() => !dragging.current && selectModule(null)}>
             <svg className="absolute inset-0" width={W} height={H} fill="none">
               <defs>
                 {(["out", "in", "idle", "dim", "hover"] as const).map((k) => (
@@ -121,6 +163,8 @@ export default function Modules() {
               );
             })}
           </motion.div>
+          </div>
+          </div>
         )}
 
         <AnimatePresence>
