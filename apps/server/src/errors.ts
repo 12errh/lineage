@@ -1,0 +1,87 @@
+export type ErrorCode =
+  | 'INVALID_URL'
+  | 'NOT_FOUND'
+  | 'PRIVATE'
+  | 'EMPTY'
+  | 'TOO_LARGE'
+  | 'GIT_MISSING'
+  | 'NETWORK'
+  | 'LLM_UNAVAILABLE'
+  | 'BAD_REQUEST'
+
+interface ErrorSpec {
+  status: number
+  message: string
+  hint: string
+}
+
+const TAXONOMY: Record<ErrorCode, ErrorSpec> = {
+  INVALID_URL: {
+    status: 400,
+    message: "That doesn't look like a GitHub repository URL.",
+    hint: 'Paste a public URL like https://github.com/owner/repo.',
+  },
+  NOT_FOUND: {
+    status: 404,
+    message: 'Repository not found, or it has been renamed.',
+    hint: 'Check the owner and repository name, then retry.',
+  },
+  PRIVATE: {
+    status: 403,
+    message: 'This repository is private. Raswar only reads public repositories.',
+    hint: 'Use a public repository, or make this one public.',
+  },
+  EMPTY: {
+    status: 422,
+    message: 'This repository has no commits yet.',
+    hint: 'Push at least one commit, then retry.',
+  },
+  TOO_LARGE: {
+    status: 413,
+    message: 'This repository exceeds the 50 MB evaluation limit.',
+    hint: 'Try a smaller repository.',
+  },
+  GIT_MISSING: {
+    status: 500,
+    message: 'Git is not installed or not on PATH.',
+    hint: 'Install git and make sure `git --version` works.',
+  },
+  NETWORK: {
+    status: 502,
+    message: "Couldn't reach GitHub. Check the connection and retry.",
+    hint: 'The clone timed out or DNS failed.',
+  },
+  LLM_UNAVAILABLE: {
+    status: 503,
+    message: 'The language model is unavailable.',
+    hint: 'Deterministic facts are still shown.',
+  },
+  BAD_REQUEST: {
+    status: 400,
+    message: 'The request is missing or malformed.',
+    hint: 'Send JSON with the expected fields.',
+  },
+}
+
+export class AppError extends Error {
+  readonly code: ErrorCode
+  readonly status: number
+  readonly hint: string
+
+  constructor(code: ErrorCode, detail?: string) {
+    const spec = TAXONOMY[code]
+    super(detail ? `${spec.message} (${detail})` : spec.message)
+    this.name = 'AppError'
+    this.code = code
+    this.status = spec.status
+    this.hint = spec.hint
+  }
+}
+
+export interface ErrorBody {
+  error: { code: ErrorCode; message: string; hint: string }
+}
+
+export function errorBody(error: AppError): ErrorBody {
+  return { error: { code: error.code, message: error.message, hint: error.hint } }
+}

@@ -1,0 +1,186 @@
+# Implementation Plan — vertical slices, strict TDD
+
+Each slice is a **working piece of the product**, not a layer of it. A slice ends with something you can open in a browser and show to a judge, plus tests that would fail if it broke.
+
+**Loop per slice:** write the failing test → watch it fail for the right reason → implement → green → `npm run verify` → demo it in the browser → commit.
+
+A slice is **done** only when all five hold:
+
+1. Its tests were red before the implementation and are green after.
+2. `npm run verify` passes (typecheck + all tests).
+3. The slice's surface is reachable by clicking, with no console errors.
+4. It works on the fixture repo **and** on `https://github.com/12errh/zen-proxy`.
+5. `AGENTS.md` invariants still hold (especially: no LLM in the graph or the module map).
+
+| # | Slice | Ends with |
+|---|---|---|
+| 0 | Walking skeleton | `npm run dev` → page shows git + LLM health |
+| 1 | Repo intake | Paste URL → progress → repo ready |
+| 2 | Git facts | `facts.json` on disk, correct on a merge fixture |
+| 3 | Lane math | Pure layout function, table-tested |
+| 4 | Commit graph | Real DAG rendered, clickable |
+| 5 | Inspector + diffs | Commit detail, lazy per-file patch |
+| 6 | Filter + search | Find a commit by author/file/message |
+| 7 | Module graph | Import-derived map with evidence |
+| 8 | Module inspector + blast radius | "What breaks if I change this" |
+| 9 | LLM plumbing | Provider, cache, citation verifier (offline fake) |
+| 10 | Commit explanation | Streaming prose with verified citations |
+| 11 | Range summary | Two refs → one summary, map-reduce |
+| 12 | Chat, scoped | Answers about the selected thing, or refuses |
+| 13 | Chat, global | "When was X added?" with pickaxe retrieval |
+| 14 | Extras | Hotspots, co-change, learning path |
+| 15 | Polish | States, a11y, README, demo cache, video |
+
+Slices 0–10 are the **shippable core**. 11–13 are required by the spec. 14 is the creativity budget. 15 is not optional — it is 15 marks of UI/UX.
+
+## Progress
+
+- [x] Slice 0 — Walking skeleton
+- [x] Slice 1 — Repo intake (fixture, zen-proxy, Claude-BugHunter; counts match `git rev-list`)
+- [x] Slice 2 — Git facts (merge/rename/binary fixtures; validated on zen-proxy + 6 unknown repos)
+
+---
+
+## Slice 0 — Walking skeleton
+
+**Test first:** `GET /api/health` → `200 {node, git: {version}, llm: {configured: false}}`.
+**Build:** npm workspaces (`apps/server`, `apps/web`, `packages/shared`); Fastify `buildApp()`; Vite + React + Tailwind; one page rendering the health payload.
+**Demo:** open `:5173`, see `git 2.56 ✓ · LLM not configured`.
+**Note:** `util/exec.ts` lands here with its concurrency test — every later slice depends on it.
+
+## Slice 1 — Repo intake
+
+**Test first (API):**
+- `POST /api/repos {url:'https://github.com/x/y'}` → validates, returns id, SSE emits `phase: cloned`.
+- `INVALID_URL`, `EMPTY`, `NOT_FOUND` each return their code (fixtures: a bare repo with zero commits, a missing path).
+- Second POST for the same URL returns the cached repo without re-cloning.
+
+**Build:** URL parser, `repoStore`, `clone.ts` (timeout, size guard, `GIT_TERMINAL_PROMPT=0`), SSE endpoint, intake UI with progress.
+**Demo:** paste a URL, watch phases, land on "ready".
+**Fixture:** `makeRepo.ts` builds repos in a tmp dir; `ALLOW_LOCAL_REPOS=1` in tests only.
+
+## Slice 2 — Git facts
+
+**Test first:** against a fixture with `main`, `feat/x` (2 commits, unmerged), and one merge commit:
+- commit count and parent lists match `git rev-list --parents`;
+- the merge is `isMerge: true` **and carries the first-parent diff stats of the fixture's merge** (the fixture guarantees a non-empty change);
+- branch tips match `git for-each-ref`;
+- `order` is newest-first and topological enough to render.
+
+**Build:** `core/gitFacts.ts` — three `git log` passes (headers, bodies, `--diff-merges=first-parent --numstat --raw --no-renames`), `\x1e`/`\x1f` parsing, JSON cache with version check; 6.4k commits index in ~4 s.
+**Demo:** `/api/repos/:id` reports the right counts; `facts.json` inspectable.
+
+## Slice 3 — Lane math (pure)
+
+**Test first:** table-driven `core/lanes.test.ts` — linear (1 lane), fork (2 lanes), diamond merge (edge returns to parent lane), crisscross, orphan branch, single commit. Assert lane index and edge endpoints, never pixels.
+**Build:** `core/lanes.ts`.
+**Demo:** none yet — this slice is the guarantee that slice 4 cannot lie.
+
+## Slice 4 — Commit graph
+
+**Test first:** `factsToGitgraphOps(facts)` is pure: emits commits in order, a merge op with both parents, branch declarations, refs. Rendering itself is verified in the browser (jsdom cannot be trusted with SVG layout).
+**Build:** `@gitgraph/react` in compact mode inside a scroll container; sticky right-hand inspector; node click → selection store.
+**Demo:** the DAG of `zen-proxy`, merges visibly converging; click any commit.
+
+## Slice 5 — Inspector and diffs
+
+**Test first:** `GET /commits/:sha` returns files with ± counts; for a merge, the file list is the first-parent diff; `GET /commits/:sha/diff?path=` truncates at 400 lines and sets `truncated`.
+**Build:** lazy fetch — file list first, patch only for the opened file; `diff2html` rendering; add/delete colouring; keyboard `j/k` navigation.
+**Demo:** open a merge commit, see exactly what came in.
+
+## Slice 6 — Filter and search
+
+**Test first:** `GET /commits?author=&path=&q=` filters the set and **recomputes lanes on the filtered set**; MiniSearch returns the known commit first for a message keyword.
+**Build:** filter bar (branch, author, date range, path), MiniSearch index built at facts time, `/api/search`, command palette (`⌘K`).
+**Demo:** judged task 2 — find a commit by author or file, in seconds.
+
+## Slice 7 — Module graph
+
+**Test first:** on a three-language fixture (JS app with aliased imports, Python package, Java package):
+- expected edges appear with evidence `{file, line, spec}`;
+- external packages land in `externals`, not as module edges;
+- cycles are represented once, not dropped;
+- unsupported language → `unsupported[]`, no crash.
+**Build:** `core/moduleGraph.ts` — dependency-cruiser for JS/TS, regex for Python/Java, module-level aggregation, path resolution.
+**Demo:** `/modules` renders a laid-out graph (`@dagrejs/dagre`), edges hoverable with their evidence.
+
+## Slice 8 — Module inspector and blast radius
+
+**Test first:** reverse closure is transitive, cycle-safe, deduped, and ranked; a module with no dependents returns an empty list, not an error.
+**Build:** module panel — files, LOC, depends-on / depended-on-by, blast radius list with counts.
+**Demo:** judged task 4 — both directions, plus "what breaks".
+
+## Slice 9 — LLM plumbing
+
+**Test first (fake OpenAI-compatible server, no network):**
+- JSON response parsed; malformed response triggers exactly one repair retry;
+- 500 → retry with backoff, then heuristic mode;
+- cache hit issues no second request;
+- verifier drops a fabricated SHA and a fabricated path; zero surviving citations on a factual question ⇒ `insufficient: true`;
+- `PUT /api/settings/llm` applies on the next request without a restart, and `/api/health` never returns the key.
+
+**Build:** `ai/provider.ts`, `ai/cache.ts`, `ai/verify.ts`, `PUT /api/settings/llm`, Settings → AI popover (base URL, model picked from `/models`, key held in memory only), `/api/health` reports model + reachability, `.env.example`.
+**Demo:** health page shows `LLM: groq · openai/gpt-oss-120b · reachable`; paste a different key in Settings and watch reachability flip.
+
+## Slice 10 — Commit explanation
+
+**Test first:** SSE emits ≥2 progress events then a final object; the final object's citations all resolve against facts; with no key the mode is `heuristic` and it still names files and ± counts.
+**Build:** prompt with diff hunk budget, streaming route, explanation panel, retry button, cache.
+**Demo:** judged task 3a.
+
+## Slice 11 — Range summary
+
+**Test first:** `A..B` commit set is exact; a merged branch's `base..tip` range is exact too; ≤40 commits uses one pass; >40 chunks into map-reduce and reports chunk count; merge commits inside the range are described as merges.
+**Build:** range picker (two refs), progress, structured summary (themes, risk, files touched).
+**Demo:** judged task 3b.
+
+## Slice 12 — Chat, scoped
+
+**Test first:** question in commit scope cites only that commit; question in module scope cites only that module's files; a question with no matching evidence returns `insufficient` **without** calling the model.
+**Build:** chat dock, scope chip, citation chips that navigate the graph, streaming answer.
+**Demo:** judged task 5a.
+
+## Slice 13 — Chat, global
+
+**Test first:** "when was <known string> added" resolves to the right commit via pickaxe; keyword question resolves via MiniSearch; out-of-scope question refuses.
+**Build:** retrieval, scope switch, "searched N commits" transparency line.
+**Demo:** judged task 5b and 5c (the unanswerable one).
+
+## Slice 14 — Extras
+
+**Test first:** hotspots rank by churn; co-change pairs require ≥3 co-edits and report a ratio; learning path is deterministic and ranks entry points above leaves.
+**Build:** an "Insights" view + the learning path on the repo landing state.
+**Demo:** 20 creativity marks.
+
+## Slice 15 — Polish
+
+Skeletons, empty states, error states, reduced-motion, focus rings, dark toggle, README, `scripts/prewarm.ts` (build a cache entry for the demo repo), 2–3 min video, ≤10 slides, and the exported AI usage record (full chat history, unedited).
+
+---
+
+## Fixtures
+
+`apps/server/test/fixtures/makeRepo.ts` — builds a real repo in `os.tmpdir()`, deterministic SHAs via fixed author/date env vars:
+
+```
+main:      A — B — C ——— M (merge of feat/x)
+feat/x:          └ D — E ┘
+orphan:    O            (never merged, own root)
+broken:    (bare, zero commits)
+multilang: js/ + py/ + java/ with imports and one cycle
+```
+
+Tests never mock git. If a test needs a merge, the fixture creates a merge.
+
+## Verify commands
+
+```bash
+npm run verify                        # the gate
+npm run test -- lanes                 # one file
+npm run test -- --watch               # loop while implementing
+npx tsx scripts/prewarm.ts <url>      # fill the cache for a demo
+```
+
+## If time runs short
+
+Ship slices 0–13 and 15. Cut 14 first, then the range summary's map-reduce (single-pass only, with a stated limit). Never cut: citation verification, merge file stats, filter/search, error states.

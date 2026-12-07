@@ -1,0 +1,214 @@
+# Architecture
+
+## Shape
+
+```mermaid
+flowchart LR
+  U[Browser] -->|REST + SSE| F[Fastify :8787]
+  F --> RS[repoStore]
+  RS --> C[clone]
+  C --> G[(cache/repo.git)]
+  F --> GF[gitFacts] --> J[(facts.json)]
+  F --> MG[moduleGraph] --> M[(modules.json)]
+  F --> IDX[searchIndex<br/>MiniSearch]
+  F --> AI[ai/provider] --> L[(llm-cache.json)]
+  AI --> V[verify]
+  F -->|static| W[built SPA]
+```
+
+One process. No database. No queue. Every expensive artefact is a JSON file on disk keyed by repository URL hash, so restarting the server never re-clones.
+
+```
+~/.cache/raswar/<sha256(url)>/
+  repo.git/          bare clone, all branches
+  facts.json         commits, parents, refs, per-commit file stats
+  modules.json       module graph with evidence
+  llm-cache.json     key (model|prompt-hash) -> validated response
+  meta.json          url, owner, name, defaultBranch, clonedAt, version
+```
+
+## Process rules
+
+- **Runtime is Node.js 22/24/26+, canonical.** Bun 1.4.4 runs the whole stack (Fastify inject + SSE, dependency-cruiser, Vite React build, Vitest) and is allowed for local speed (`bun install`, `bun run dev`), but no code path may depend on Bun, and npm is the judge-facing route.
+- Only `src/server.ts` binds a port. Tests call `buildApp()` and use `app.inject()`.
+- All git access through `util/exec.ts`: `execFile('git', [...args])`, 4-slot concurrency queue, 120 s default timeout, `GIT_TERMINAL_PROMPT=0`.
+- All LLM access through `ai/provider.ts`: 45 s timeout, 2 retries with 500 ms/1500 ms backoff, `response_format: json_object`, temperature 0.2.
+- LLM credentials live in memory (env at boot, optional `PUT /api/settings/llm`). `health` reports presence and reachability, never the value. A runtime override applies to the next request and is never persisted.
+- Long operations stream over SSE. Nothing batch-blocks the HTTP thread.
+
+## Data model
+
+### `facts.json`
+
+```jsonc
+{
+  "version": 1,
+  "repo": { "url": "...", "owner": "...", "name": "...", "defaultBranch": "main", "headSha": "..." },
+  "branches": [{ "name": "main", "tipSha": "...", "isRemote": true }],
+  "commits": [{
+    "sha": "40-hex", "parents": ["..."], "isMerge": true,
+    "author": { "name": "...", "email": "..." },
+    "date": "2026-01-01T12:00:00Z",
+    "subject": "...", "body": "...",
+    "files": [{ "path": "src/a.ts", "additions": 12, "deletions": 3, "status": "M" }],
+    "stats": { "files": 1, "additions": 12, "deletions": 3 }
+  }],
+  "order": ["sha..."]          // date-order, newest first — canonical row order
+}
+```
+
+**Merge commits carry first-parent file stats** (`git log --diff-merges=first-parent`). A plain log leaves a merge's `--numstat` empty; without this, every merge looks like it changed nothing and the graph lies.
+
+### `modules.json`
+
+```jsonc
+{
+  "version": 1,
+  "root": "main",
+  "modules": [{ "id": "src/api", "path": "src/api", "files": 14, "loc": 2310, "kind": "js" }],
+  "edges": [{ "from": "src/api", "to": "src/core", "weight": 9,
+              "evidence": [{ "file": "src/api/routes.ts", "line": 4, "spec": "../core/store" }] }],
+  "externals": [{ "name": "fastify", "usedBy": ["src/api"] }],
+  "unsupported": ["vendor/"]
+}
+```
+
+## API
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/health` | node, git version, LLM configured/reachable, cache dir |
+| PUT | `/api/settings/llm` | `{baseUrl, model, apiKey?}` — memory-only override, never written to disk |
+| POST | `/api/repos` | `{url}` → `{repoId, cached}`; starts a clone, or returns the existing id without cloning |
+| GET | `/api/repos/:id/events` | SSE: `phase`, `percent`, `done`, `error`; a ready repo replays `done` immediately |
+| GET | `/api/repos/:id` | summary + status; `commitCount` counts the default branch, `totalCommits`/`branchCount` count all refs |
+| GET | `/api/repos/:id/commits` | `branch, author, since, until, path, q, limit` → nodes + lanes |
+| GET | `/api/repos/:id/commits/:sha` | detail + file list |
+| GET | `/api/repos/:id/commits/:sha/diff` | `?path=` → patch (max 400 lines, `truncated: true`) |
+| GET | `/api/repos/:id/modules` | graph + externals |
+| GET | `/api/repos/:id/modules/:moduleId` | module + blast radius + purpose |
+| GET | `/api/repos/:id/search` | `?q=` → commits, files, modules (ranked) |
+| POST | `/api/repos/:id/explain/commit` | `{sha}` → SSE tokens → final `{text, citations, mode}` |
+| POST | `/api/repos/:id/explain/range` | `{from,to}` → SSE progress → summary |
+| POST | `/api/repos/:id/chat` | `{question, scope}` → `{answer, citations, insufficient}` |
+
+Errors: `{ error: { code, message, hint } }` with the taxonomy in `docs/PRD.md`.
+
+## Algorithms
+
+### 1. Facts extraction (three parallel `git log` passes)
+
+```
+git log --all --topo-order --date-order \
+  --format=%x1e%H%x1f%P%x1f%an%x1f%ae%x1f%cI%x1f%s
+git log --all --format=%x1e%H%x1f%b
+git log --all --topo-order --date-order \
+  --diff-merges=first-parent --no-renames --numstat --raw --format=%x1e%H
+```
+
+Record separator `\x1e`, field separator `\x1f`. `%P` gives **all** parents, so merges are identified without extra calls. `--diff-merges=first-parent` gives merge commits the same file stats as `git diff-tree -m --first-parent`, inside the log pass — no per-commit spawn. `--no-renames` is explicit because porcelain `git log` enables rename detection by default, which would collapse an A+D pair into one R record. The three passes run concurrently; a 6.4k-commit history parses in ~4 s.
+
+Snapshot counts: `commitCount` is the default branch's reachable count (`git rev-list --count HEAD`); `totalCommits` and `branchCount` cover every ref and are shown as "All branches" only when they differ.
+
+### 2. Lane layout (pure function, `core/lanes.ts`)
+
+Input: `facts.order`, `facts.commits`, branch tips. Output: `{ rows: [{sha, lane}], edges: [{from, to}] }`.
+
+```
+lanes := []                       // lane i expects lanes[i] as its next sha
+for sha in order (newest first):
+  lane := index of sha in lanes, else append new lane
+  for p in parents(sha):
+     if p already occupies a lane → connect(sha, p)
+     else if p is first parent → lanes[lane] = p
+     else → newLane = append(p); connect(sha, p, curve)
+  if lanes[lane] resolved and has no unvisited children → free lane
+```
+
+Tested as a table: linear, fork, diamond merge, crisscross, orphan branch, single commit. **The React component never computes layout.**
+
+### 3. Module graph
+
+Module = first path segment containing source files; if that yields <3 modules, second segment. Monorepos: `packages/*`, `apps/*` are treated as the module level.
+
+- **JS/TS:** `dependency-cruiser` programmatically (`cruise({ doNotFollow: node_modules, tsConfig: detected })`). Handles aliases, re-exports, `require`, dynamic `import()`. If it throws, fall back to a regex scan.
+- **Python:** regex `^(?:from\s+([\w.]+)|import\s+([\w.]+))`, mapped by package dir.
+- **Java:** `jdeps` if available, else `^(?:import|package)\s+([\w.]+);` mapped by source root.
+- Unmatched or external specifiers → `externals`, never invented edges.
+- Skips: `.git`, `node_modules`, `dist`, `build`, `vendor`, `.venv`, binaries, files > 1 MB.
+
+### 4. Blast radius
+
+Reverse closure over the module graph, BFS with a visited set (cycle-safe), bounded at 500 nodes:
+
+```
+affected = modules m where path(dependsOn) contains target
+rank by (direct dependents desc, weight desc, churn desc)
+```
+
+### 5. Retrieval before generation
+
+The chatbot never asks the model to remember the repository.
+
+1. **Scoped** (commit/range/module selected): the exact facts of that scope are inlined — small, complete, no retrieval error.
+2. **Global:** MiniSearch over `subject + body + changed file paths` (BM25-ish, fuzzy 0.2, prefix) plus `git log -S<term>` pickaxe for code identifiers. Take the top 8 commits, ~180 tokens of facts each.
+3. If nothing scores above threshold → `insufficient: true` without calling the model. Refusal is cheaper and correct.
+
+### 6. Citation verification (the correctness guard)
+
+Every model response must be JSON:
+
+```json
+{ "answer": "...", "citations": [{ "sha": "...", "files": ["..."] }], "confidence": "high|low", "insufficient": false }
+```
+
+Then verify, in code:
+
+- Drop any citation whose SHA is not 40-hex **and** present in `facts`.
+- Drop any file path not present in that commit's file list (or the module's file list).
+- If the answer text contains a hex token or backticked path that is not a verified citation → remove the claim, set `confidence: low`.
+- If zero citations survive and the question was factual → return `insufficient: true` with the reason.
+- Cache only **verified** responses.
+
+This is the difference between "an AI feature" and "an AI feature that scored correctness marks".
+
+### 7. Explanation generation
+
+```
+commit:  facts(commit, ≤2000 chars of patch, ≤40 hunks) → prose, 3–5 sentences
+range:   if commits ≤ 40 → one pass over digests
+         else → map-reduce in chunks of 20, then reduce; UI shows the chunk count
+```
+
+Prompt contract: describe *what changed*; state *why* only if the commit message says why; name files; no speculation; if the patch is truncated, say which files were not analysed.
+
+## Caching and performance
+
+| Cost | Mitigation |
+|---|---|
+| Clone | Full clone always (the evaluation limit is 50 MB); 180 s timeout. No partial clone: lazy blob fetches would fail offline and break per-commit line counts |
+| `git log` parse | three passes in parallel; 6.4k commits ≈ 4 s, 100k still seconds |
+| Diff per commit | lazy, per file, on demand |
+| LLM | disk cache keyed by `sha256(model|prompt)`; streaming so first token appears < 1.5 s |
+| Rendering | graph capped at 1500 visible commits, with an explicit "showing newest 1500" note |
+
+## Security
+
+- URL allowlist: `https://github.com/…` only (plus `file://` and local paths when `ALLOW_LOCAL_REPOS=1`, used by tests and offline demos).
+- No shell interpolation anywhere; `execFile` with arrays.
+- Path traversal guard on every path derived from a repo: resolve, then require the result to stay inside the clone dir.
+- Cloned content is never executed, never served as HTML, always escaped/rendered as text.
+- `.env` is gitignored; `/api/health` reports whether a key exists, never its value.
+
+## Failure modes
+
+| Failure | Behaviour |
+|---|---|
+| No `git` binary | Health check fails; clone returns `GIT_MISSING` with install hint |
+| Private / 404 repo | `PRIVATE` / `NOT_FOUND`, no retry loop |
+| Clone hangs | Killed at 180 s → `TOO_LARGE` with the reason |
+| LLM down / no key | Deterministic explanation, labelled `heuristic`; chat answers "AI is unavailable" plus the deterministic facts it *can* state |
+| Evaluation supplies different LLM access | Enter base URL, model and key in Settings (memory only); nothing else changes. No key ⇒ heuristic paths |
+| LLM returns prose, not JSON | One repair retry ("return JSON only"), then heuristic fallback |
+| Malformed facts.json | Discard, re-extract from clone |
+| Repository has no dependency structure | Empty map with an explanation, not an error |
