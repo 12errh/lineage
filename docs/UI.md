@@ -32,10 +32,14 @@ Avatars are real GitHub profile images resolved once per repo through `/avatars`
   and the runtime status line. A warm-sand ASCII dither field sits behind it,
   drifting slowly and resolving around the cursor; reduced motion paints one
   static frame.
-- Below it, a specimen sheet states what the clone is measured for — history,
-  structure, evidence — as three ruled instruments. Hover, focus or tap a
-  column to inspect its trail; the sheet dims the others. Specimens are labelled
-  (`expressjs/express` and this repository), never presented as live results.
+- The hero cuts directly into the workspace story; there is no transition
+  layer between them.
+- Seven full-width feature cards stack as they scroll. Each card is sticky,
+  the incoming card covers the previous one, and a Framer Motion scroll
+  timeline (`StickyServicesStack`) gently scales, lifts and dims the covered
+  card. Captures are real **dark-mode** WebP screenshots of the workspace on
+  `12errh/zen-proxy` (history, explain, modules, range, chat, insights,
+  settings), not composed mockups; each frame carries its capture caption.
 - Workspace is a three-zone layout: 420px history column with the graph,
   flexible main canvas, and a 384px sticky inspector.
 - Chrome is light (paper surface, hairline borders); the graph is the only
@@ -63,6 +67,10 @@ store theme.
 - Press feedback starts on `pointerdown`, not click.
 - Inspector/history selection and screen changes use short eased transitions;
   no animation is required to understand a state change.
+- The feature stack uses Framer Motion `useScroll`/`useSpring` for the
+  covered-card scale, lift and dim plus the thin scroll-progress bar. Reduced
+  motion skips all of it; the cards still stack natively via `position:
+  sticky`.
 - Reduced motion removes transforms and slides, keeps opacity.
 - Do not animate on every filter change; animate the first paint only.
 

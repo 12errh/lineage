@@ -5,7 +5,7 @@ import { IntakePanel, SAMPLES, useIntake } from "./Intake";
 import { Logo } from "./ui";
 import { cn } from "../utils/cn";
 import { AsciiDitherMedia } from "./AsciiDitherBackground";
-import { LandingReadout } from "./LandingReadout";
+import { LandingFeatures } from "./LandingFeatures";
 
 // A coarser cell keeps the glyph count (and fill rate) sane on phones.
 const CELL_SIZE = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 768px)").matches ? 22 : 15;
@@ -22,7 +22,7 @@ export default function Landing() {
   const open = () => { if (intake.repo) enterWorkspace(intake.repo); };
 
   return (
-    <div className="hero-bg grain relative min-h-screen overflow-x-hidden text-white">
+    <div className="hero-bg grain relative min-h-screen overflow-x-clip text-white">
       <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[760px] overflow-hidden [mask-image:linear-gradient(to_bottom,#000_0%,#000_58%,transparent_100%)]">
         <AsciiDitherMedia
           mode="ascii"
@@ -39,7 +39,9 @@ export default function Landing() {
         </button>
       </nav>
 
-      <header className="relative z-10 mx-auto max-w-[1200px] px-6 pt-16 pb-14 text-center sm:pt-24">
+      <header
+        className="relative z-10 mx-auto min-h-[calc(100svh-64px)] max-w-[1200px] px-6 pt-16 pb-20 text-center sm:pt-24"
+      >
         <motion.div {...rise(0)} className="gborder mx-auto mb-7 inline-flex h-7 items-center gap-2 rounded-full bg-white/[0.06] pr-3 pl-1 text-[12.5px] text-white/70">
           <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-sand-900">New</span>Range summaries and blast radius
         </motion.div>
@@ -79,7 +81,7 @@ export default function Landing() {
         </motion.div>
       </header>
 
-      <LandingReadout onDemo={() => { intake.setUrl(SAMPLES[0].url); intake.submit(SAMPLES[0].url); }} />
+      <LandingFeatures />
 
       <footer className="landing-footer relative z-10 border-t-[0.5px] border-white/10">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 py-8 text-[13px] text-white/40">
