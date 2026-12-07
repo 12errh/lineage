@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, CircleAlert, Eye, EyeOff, KeyRound, Loader2, RefreshCw } from "lucide-react";
 import { useApp } from "../store";
 import { Button, SPRING_FAST, useOutside } from "./ui";
+import { applyLlmSettings, getLlmModels } from "../lib/api";
 import { cn } from "../utils/cn";
 
 const MODELS = ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "qwen/qwen3-32b", "moonshotai/kimi-k2-instruct"];
@@ -18,7 +19,7 @@ export function AiStatusDot({ status }: { status: string }) {
 }
 
 export function SettingsPopover() {
-  const { settings, setSettings, llm, setLlm, flash } = useApp();
+  const { settings, setSettings, llm, setLlm, runtime, flash } = useApp();
   const ref = useRef<HTMLDivElement>(null);
   const [key, setKey] = useState("");
   const [show, setShow] = useState(false);
@@ -27,17 +28,44 @@ export function SettingsPopover() {
   const [loadingModels, setLoadingModels] = useState(false);
   const [base, setBase] = useState(llm.baseUrl);
   useOutside(ref, () => setSettings(false), settings);
+  useEffect(() => {
+    if (!settings) return;
+    setBase(llm.baseUrl);
+    setModel(llm.model || MODELS[0]);
+  }, [settings, llm.baseUrl, llm.model]);
 
-  const fetchModels = () => { setLoadingModels(true); setTimeout(() => { setModels(MODELS); setLoadingModels(false); }, 700); };
-  const save = () => {
+  const fetchModels = async () => {
+    setLoadingModels(true);
+    try {
+      const response = await getLlmModels();
+      setModels(response.models);
+      if (!response.models.includes(model)) setModel(response.models[0] ?? model);
+    } catch (error) {
+      flash(error instanceof Error ? error.message : "Couldn't list models from the provider.");
+    } finally {
+      setLoadingModels(false);
+    }
+  };
+  const save = async () => {
     setLlm({ status: "checking", baseUrl: base });
-    setTimeout(() => {
-      const ok = key.trim().length > 8 && !/bad|fake|wrong/i.test(key);
-      let provider = "custom";
-      try { provider = new URL(base).hostname.split(".").slice(-2, -1)[0]; } catch { /* ignore */ }
-      setLlm(ok ? { status: "reachable", model, provider } : { status: "unreachable", model: "", provider });
-      flash(ok ? "Applied. Next request uses the new key — no restart." : "Couldn't reach the provider. Check the key and base URL.");
-    }, 900);
+    try {
+      const response = await applyLlmSettings({ baseUrl: base, model, ...(key.trim() ? { apiKey: key.trim() } : {}) });
+      setLlm({
+        baseUrl: response.llm.baseUrl,
+        model: response.llm.model,
+        provider: response.llm.provider,
+        status: response.llm.configured ? (response.llm.reachable ? "reachable" : "unreachable") : "none",
+      });
+      setKey("");
+      flash(
+        response.llm.reachable
+          ? "Applied. The next request uses this configuration — no restart."
+          : "Configuration saved, but the provider is unreachable.",
+      );
+    } catch (error) {
+      setLlm({ status: "unreachable" });
+      flash(error instanceof Error ? error.message : "Couldn't apply settings.");
+    }
   };
 
   return (
@@ -95,7 +123,7 @@ export function SettingsPopover() {
             </span>
           </div>
           <div className="mt-3 flex items-center justify-between">
-            <span className="font-mono text-[11.5px] text-ink-4">git 2.56 <Check size={10} className="inline text-ok" /> · node 22</span>
+            <span className="font-mono text-[11.5px] text-ink-4">git {runtime.git || "—"} <Check size={10} className="inline text-ok" /> · node {runtime.node || "—"}</span>
             <Button variant="primary" onClick={save} disabled={llm.status === "checking"}>{llm.status === "checking" ? "Testing…" : "Save & test"}</Button>
           </div>
         </motion.div>

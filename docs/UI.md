@@ -17,7 +17,8 @@ theme names, never raw hex values.
 | Inspector (commit) | **wired**: identity, date, parents, real stats; file list comes from the first-parent diff and each patch is fetched lazily (400-line cap) |
 | Search + branch/author/date/path filters | **wired**: the filter bar drives `GET /commits` (220 ms debounce on text); lanes are recomputed for the filtered set; the ⌘K palette queries `/api/search` |
 | Modules | **wired** to `GET /api/repos/:id/modules`; module nodes, edges, evidence counts, externals and unsupported languages are real; inspector panel shows kind/LOC/files and real deps; canvas has drag-pan, wheel/button zoom (35–250%), fit and reset |
-| Insights, Chat, Range summary, Settings | **mock** — replaced slice by slice |
+| Settings → AI | **wired**: health drives the dot/model label; “from /models” lists the provider’s live models; Save applies `PUT /api/settings/llm` and reports reachability without a restart; key stays memory-only |
+| Insights, Chat, Range summary | **mock** — replaced slice by slice |
 
 ## Layout
 

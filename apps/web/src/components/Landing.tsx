@@ -66,7 +66,7 @@ const FEATURES = [
 ];
 
 export default function Landing() {
-  const { enterWorkspace } = useApp();
+  const { enterWorkspace, llm, runtime } = useApp();
   const intake = useIntake();
   const open = () => { if (intake.repo) enterWorkspace(intake.repo); };
 
@@ -120,7 +120,7 @@ export default function Landing() {
 
         <motion.div {...rise(5)} className="mt-6 inline-flex items-center gap-2 font-mono text-[11.5px] text-white/35">
           <span className="relative flex size-1.5"><span className="absolute inset-0 rounded-full bg-[#7fd99a]" style={{ animation: "pulse-ring 2s ease-out infinite" }} /><span className="size-1.5 rounded-full bg-[#7fd99a]" /></span>
-          git 2.56 ✓ · LLM not configured · heuristic mode
+          git {runtime.git || "—"} ✓ · {llm.status === "reachable" ? `${llm.provider} · ${llm.model} · reachable` : llm.status === "checking" ? "checking LLM…" : "LLM not configured"} · heuristic mode
         </motion.div>
       </header>
 

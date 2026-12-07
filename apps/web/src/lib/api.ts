@@ -1,4 +1,4 @@
-import type { CommitDetail, CommitsResponse, FileDiff, ModuleGraphResponse, SearchResponse } from '@raswar/shared'
+import type { CommitDetail, CommitsResponse, FileDiff, HealthResponse, LlmModelsResponse, LlmSettingsRequest, LlmSettingsResponse, ModuleGraphResponse, SearchResponse } from '@raswar/shared'
 
 export class ApiError extends Error {
   readonly code: string
@@ -19,6 +19,18 @@ async function body<T>(response: Response): Promise<T> {
     throw new ApiError(error?.code ?? 'NETWORK', error?.message ?? `request failed (${response.status})`, error?.hint ?? '')
   }
   return (await response.json()) as T
+}
+
+export async function getHealth(): Promise<HealthResponse> {
+  return body(await fetch('/api/health'))
+}
+
+export async function getLlmModels(): Promise<LlmModelsResponse> {
+  return body(await fetch('/api/settings/llm/models'))
+}
+
+export async function applyLlmSettings(settings: LlmSettingsRequest): Promise<LlmSettingsResponse> {
+  return body(await fetch('/api/settings/llm', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(settings) }))
 }
 
 export async function createRepo(url: string): Promise<{ repoId: string; cached: boolean }> {

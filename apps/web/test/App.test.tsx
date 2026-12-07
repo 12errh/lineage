@@ -118,6 +118,15 @@ function stubFetch(): void {
       expect(JSON.parse(String(init.body))).toEqual({ url: 'https://github.com/12errh/zen-proxy' })
       return jsonResponse({ repoId: 'repo-1', cached: false })
     }
+    if (url === '/api/health') {
+      return jsonResponse({ node: '26.13.1', git: { version: '2.56.1' }, llm: { configured: true, baseUrl: 'https://api.groq.com/openai/v1', model: 'env-model', provider: 'groq', reachable: true }, cacheDir: '/tmp/cache' })
+    }
+    if (url === '/api/settings/llm/models') return jsonResponse({ models: ['runtime-model', 'other-model'] })
+    if (url === '/api/settings/llm' && init?.method === 'PUT') {
+      const payload = JSON.parse(String(init.body)) as { baseUrl: string; model: string; apiKey?: string }
+      expect(payload).toEqual({ baseUrl: 'https://api.groq.com/openai/v1', model: 'runtime-model', apiKey: 'runtime-key' })
+      return jsonResponse({ applied: true, llm: { configured: true, baseUrl: payload.baseUrl, model: payload.model, provider: 'groq', reachable: true } })
+    }
     if (url === '/api/repos/repo-1') return jsonResponse(SNAPSHOT)
     if (url === '/api/repos/repo-1/commits') return jsonResponse(GRAPH)
     if (url === '/api/repos/repo-1/modules') return jsonResponse(MODULES)
@@ -268,6 +277,21 @@ describe('repository intake', () => {
     fireEvent.change(screen.getByLabelText('Repository URL'), { target: { value: 'zen proxy' } })
     fireEvent.click(screen.getByRole('button', { name: /Analyze/ }))
     expect(screen.getByText(/doesn't look like a repository URL/)).toBeTruthy()
-    expect(fetch).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalledWith('/api/repos', expect.anything())
+  })
+
+  it('applies AI settings through the server and updates the header', async () => {
+    render(<App />)
+    await analyze()
+    fireEvent.click(await screen.findByRole('button', { name: /Open workspace/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /env-model/ }))
+    const dialog = screen.getByRole('dialog', { name: 'AI settings' })
+    fireEvent.click(within(dialog).getByText(/from \/models/))
+    const select = within(dialog).getByRole('combobox') as HTMLSelectElement
+    await waitFor(() => expect(select.value).toBe('runtime-model'))
+    fireEvent.change(within(dialog).getByPlaceholderText('gsk_…'), { target: { value: 'runtime-key' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save & test' }))
+    expect(await screen.findByText(/groq · runtime-model · reachable/)).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /runtime-model/ })).toBeTruthy()
   })
 })

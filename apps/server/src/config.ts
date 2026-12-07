@@ -14,9 +14,26 @@ export interface Config {
   llm: LlmConfig
 }
 
+export interface LlmOverride {
+  baseUrl?: string
+  model?: string
+  apiKey?: string
+}
+
+let override: LlmOverride = {}
+
+/** Runtime LLM settings from the Settings popover. Memory only; never written to disk. */
+export function setLlmOverride(next: LlmOverride): void {
+  override = { ...override, ...next }
+}
+
+export function resetLlmOverride(): void {
+  override = {}
+}
+
 /**
  * Read configuration from the environment on every call so tests (and the
- * Settings override, later) can change it without a restart.
+ * Settings override) can change it without a restart.
  */
 export function config(): Config {
   const cacheDir = process.env.CACHE_DIR?.trim()
@@ -29,5 +46,16 @@ export function config(): Config {
       model: process.env.LLM_MODEL?.trim() || 'openai/gpt-oss-120b',
       timeoutSeconds: Number(process.env.LLM_TIMEOUT ?? 45),
     },
+  }
+}
+
+/** Environment config with the in-memory Settings override applied. */
+export function llmConfig(): LlmConfig {
+  const base = config().llm
+  return {
+    baseUrl: (override.baseUrl ?? base.baseUrl).replace(/\/+$/, ''),
+    apiKey: override.apiKey ?? base.apiKey,
+    model: override.model ?? base.model,
+    timeoutSeconds: base.timeoutSeconds,
   }
 }

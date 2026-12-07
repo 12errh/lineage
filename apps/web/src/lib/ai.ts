@@ -59,9 +59,11 @@ export function explain(c: Commit): Explanation {
     blocks.push({ kind: "p", parts: [`Merges `, c.message.match(/'([^']+)'/)?.[1] ?? "a branch", ` into main, bringing in ${inc.length} commit${inc.length === 1 ? "" : "s"} and ${c.files.length} files — `, ...names.flatMap((n, i): Part[] => [i ? ", " : "", sha(n.sha)]), `.`] });
     blocks.push({ kind: "li", parts: ["Shown file list is the first-parent diff: exactly what main gained by this merge."] });
     top(c, 2).forEach((f) => blocks.push({ kind: "li", parts: [file(f.path), ` arrives with +${f.add} lines.`] }));
-    blocks.push({ kind: "risk", parts: [`No conflicts resolved in-tree; the integration risk lives in `, mod(modOf(top(c, 1)[0].path) ?? "core"), `, which now depends on the merged code.`] });
+    const lead = top(c, 1)[0]?.path;
+    blocks.push({ kind: "risk", parts: [`No conflicts resolved in-tree; the integration risk lives in `, mod(lead ? modOf(lead) ?? "core" : "core"), `, which now depends on the merged code.`] });
   } else {
-    const m = scope && MODULES.some((x) => x.id === scope) ? scope : modOf(c.files[0].path);
+    const first = c.files[0]?.path;
+    const m = scope && MODULES.some((x) => x.id === scope) ? scope : first ? modOf(first) : undefined;
     blocks.push({ kind: "p", parts: [`${verb(type)} ${rest}`, m ? [" in the ", mod(m), " module."] : ["."], " Introduced in ", sha(c.sha), "."].flat() });
     top(c, 3).forEach((f) => blocks.push({ kind: "li", parts: [file(f.path), f.status === "A" ? ` is new (${f.add} lines).` : ` changes by +${f.add} −${f.del}.`] }));
     const hot = c.files.find((f) => f.path === "src/core/server.ts");

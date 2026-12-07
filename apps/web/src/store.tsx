@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AUTHORS, BRANCHES, BY_SHA, COMMITS, type Commit } from "./lib/data";
 import { adaptCommits, type RepoSummary } from "./lib/adapt";
-import { getCommitDetail, getCommitDiff, getCommits, getModules } from "./lib/api";
+import { getCommitDetail, getCommitDiff, getCommits, getHealth, getModules } from "./lib/api";
 import type { CommitDetail, FileDiff, ModuleGraphResponse } from "@raswar/shared";
 import type { Scope } from "./lib/ai";
 
@@ -43,6 +43,7 @@ interface Ctx {
   chat: boolean; setChat: (b: boolean) => void;
   scope: Scope; setScopeKind: (k: Scope["kind"]) => void;
   llm: LLM; setLlm: (l: Partial<LLM>) => void;
+  runtime: { node: string; git: string };
   settings: boolean; setSettings: (b: boolean) => void;
   toast: string | null; flash: (m: string) => void;
 }
@@ -91,10 +92,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [chat, setChat] = useState(false);
   const [scopeKind, setScopeKind] = useState<Scope["kind"]>("global");
   const [settings, setSettings] = useState(false);
-  const [llm, setL] = useState<LLM>({ baseUrl: "https://api.groq.com/openai/v1", model: "", provider: "groq", status: "none" });
+  const [llm, setL] = useState<LLM>({ baseUrl: "https://api.groq.com/openai/v1", model: "", provider: "groq", status: "checking" });
+  const [runtime, setRuntime] = useState({ node: "", git: "" });
   const [toast, setToast] = useState<string | null>(null);
   const initialized = useRef(false);
   const shaRef = useRef("");
+
+  useEffect(() => {
+    let alive = true;
+    void getHealth()
+      .then((health) => {
+        if (!alive) return;
+        setRuntime({ node: health.node, git: health.git.version });
+        setL({
+          baseUrl: health.llm.baseUrl,
+          model: health.llm.model,
+          provider: health.llm.provider,
+          status: !health.llm.configured ? "none" : health.llm.reachable ? "reachable" : "unreachable",
+        });
+      })
+      .catch(() => {
+        if (alive) setL((previous) => ({ ...previous, status: "none" }));
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
   shaRef.current = sha;
 
   useEffect(() => {
@@ -221,7 +244,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     theme, toggleTheme: () => setTheme((t) => (t === "dark" ? "light" : "dark")),
     palette, setPalette, range, setRange, chat, setChat, scope,
     setScopeKind: (k) => setScopeKind(k === "module" && !mod ? "global" : k),
-    llm, setLlm: (l) => setL((p) => ({ ...p, ...l })), settings, setSettings, toast, flash,
+    llm, setLlm: (l) => setL((p) => ({ ...p, ...l })), runtime, settings, setSettings, toast, flash,
   }), [stage, repo, enterWorkspace, commits, total, bySha, branches, authors, graph, graphError, modules, modulesState, modulesError, loadModules, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <C.Provider value={value}>{children}</C.Provider>;

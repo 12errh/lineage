@@ -97,6 +97,7 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 |---|---|---|
 | GET | `/api/health` | node, git version, LLM configured/reachable, cache dir |
 | PUT | `/api/settings/llm` | `{baseUrl, model, apiKey?}` — memory-only override, never written to disk |
+| GET | `/api/settings/llm/models` | Live model ids from the configured provider |
 | POST | `/api/repos` | `{url}` → `{repoId, cached}`; starts a clone, or returns the existing id without cloning |
 | GET | `/api/repos/:id/events` | SSE: `phase`, `percent`, `done`, `error`; a ready repo replays `done` immediately |
 | GET | `/api/repos/:id` | summary + status; `commitCount` counts the default branch, `totalCommits`/`branchCount` count all refs |

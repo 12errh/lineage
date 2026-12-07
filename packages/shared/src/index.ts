@@ -1,10 +1,33 @@
 /** Wire contracts shared by the server and the web app. */
 
+export interface LlmStatus {
+  configured: boolean
+  baseUrl: string
+  model: string
+  provider: string
+  reachable: boolean
+}
+
 export interface HealthResponse {
   node: string
   git: { version: string }
-  llm: { configured: boolean; model: string }
+  llm: LlmStatus
   cacheDir: string
+}
+
+export interface LlmSettingsRequest {
+  baseUrl: string
+  model: string
+  apiKey?: string
+}
+
+export interface LlmSettingsResponse {
+  applied: boolean
+  llm: LlmStatus
+}
+
+export interface LlmModelsResponse {
+  models: string[]
 }
 
 export interface GraphRow {

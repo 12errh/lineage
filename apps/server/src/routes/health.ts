@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import type { HealthResponse } from '@raswar/shared'
 import { config } from '../config'
+import { llmStatus } from '../ai/status'
 import { execGit } from '../util/exec'
 
 async function gitVersion(): Promise<string> {
@@ -17,7 +18,7 @@ export async function healthRoutes(app: FastifyInstance): Promise<void> {
     return {
       node: process.version,
       git: { version: await gitVersion() },
-      llm: { configured: cfg.llm.apiKey !== '', model: cfg.llm.model },
+      llm: await llmStatus(),
       cacheDir: cfg.cacheDir,
     }
   })
