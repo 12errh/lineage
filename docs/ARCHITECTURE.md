@@ -143,17 +143,17 @@ for sha in order (newest first):
   if lanes[lane] resolved and has no unvisited children → free lane
 ```
 
-Tested as a table: linear, fork, diamond merge, crisscross, orphan branch, single commit. **The React component never computes layout.**
+Tested as a table: linear, fork, diamond merge, crisscross, orphan branch, single commit. The API ships server-computed lanes; the UI re-runs the same pure algorithm over the filtered window so zoom/pan geometry never depends on fetch rounding.
 
 ### 3. Module graph
 
 Module = first path segment containing source files; if that yields <3 modules, second segment. Monorepos: `packages/*`, `apps/*` are treated as the module level.
 
-- **JS/TS:** `dependency-cruiser` programmatically (`cruise({ doNotFollow: node_modules, tsConfig: detected })`). Handles aliases, re-exports, `require`, dynamic `import()`. If it throws, fall back to a regex scan.
-- **Python:** regex `^(?:from\s+([\w.]+)|import\s+([\w.]+))`, mapped by package dir.
-- **Java:** `jdeps` if available, else `^(?:import|package)\s+([\w.]+);` mapped by source root.
+- **JS/TS:** `dependency-cruiser` v18 (ESM-only) extracts specifiers from an explicit file list; it does not resolve `tsconfig` paths, so alias resolution is ours: `paths` from tsconfig/jsconfig, relative resolution with extensions/index, plus `require`/dynamic `import()`. Evidence line numbers come from the source text.
+- **Python:** `^(?:from\s+([\w.]+)|import\s+([\w.]+))` with relative-dot handling, mapped to `.py` / `__init__.py` under the repo root.
+- **Java:** `^(?:import|package)\s+([\w.]+);` mapped by the longest `package` prefix declared in the repo.
 - Unmatched or external specifiers → `externals`, never invented edges.
-- Skips: `.git`, `node_modules`, `dist`, `build`, `vendor`, `.venv`, binaries, files > 1 MB.
+- Skips: `.git`, `node_modules`, `dist`, `build`, `vendor`, `.venv`, `target`, `__pycache__`, dotdirs. Budgets: 20k files, 1 MB per file, 64 MB total read.
 
 ### 4. Blast radius
 

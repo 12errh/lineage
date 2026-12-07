@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { buildFacts, countDefaultBranch, type Facts } from '../core/gitFacts'
+import { buildModuleGraph } from '../core/moduleGraph'
 import { buildSearchIndex, type SearchIndex } from '../core/search'
 import { mkdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -8,7 +9,7 @@ import { config } from '../config'
 import { execGit } from '../util/exec'
 import { cloneRepo, directorySize, type PhaseEvent } from './clone'
 import type { ParsedRepo } from './url'
-import type { SearchHit } from '@raswar/shared'
+import type { ModuleGraph, SearchHit } from '@raswar/shared'
 
 export interface RepoSnapshot {
   id: string
@@ -47,6 +48,7 @@ export class RepoStore {
   readonly #entries = new Map<string, Entry>()
   readonly #listeners = new Map<string, Set<RepoListener>>()
   readonly #indexes = new Map<string, SearchIndex>()
+  readonly #moduleGraphs = new Map<string, ModuleGraph>()
 
   repoDir(id: string): string {
     return join(config().cacheDir, 'repos', id)
@@ -87,6 +89,16 @@ export class RepoStore {
     const entry = this.#entries.get(repoId)
     if (!entry || entry.status !== 'ready') return undefined
     return buildFacts({ dir: entry.dir, url: entry.url, owner: entry.owner, name: entry.name })
+  }
+
+  async moduleGraph(repoId: string): Promise<ModuleGraph | undefined> {
+    const entry = this.#entries.get(repoId)
+    if (!entry || entry.status !== 'ready') return undefined
+    const cached = this.#moduleGraphs.get(repoId)
+    if (cached) return cached
+    const graph = await buildModuleGraph(entry.dir)
+    this.#moduleGraphs.set(repoId, graph)
+    return graph
   }
 
   async search(repoId: string, query: string, limit: number): Promise<SearchHit[] | undefined> {
@@ -184,6 +196,7 @@ export class RepoStore {
 
     update({ status: 'cloning', phase: 'cloning', percent: 0 }, { type: 'phase', phase: 'cloning', percent: 0 })
     this.#indexes.delete(repoId)
+    this.#moduleGraphs.delete(repoId)
 
     const onPhase = (event: PhaseEvent): void => {
       update(

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CommitDetail, CommitsResponse, FileDiff, SearchResponse } from '@raswar/shared'
+import type { CommitDetail, CommitsResponse, FileDiff, ModuleGraphResponse, SearchResponse } from '@raswar/shared'
 import App from '../src/App'
 
 type Listener = (event: MessageEvent<string>) => void
@@ -66,6 +66,17 @@ const GRAPH: CommitsResponse = {
   refs: [{ name: 'main', tipSha: HEAD, isRemote: false }],
 }
 
+const MODULES: ModuleGraphResponse = {
+  repoId: 'repo-1',
+  modules: [
+    { id: 'app', label: 'app', path: 'app', files: ['app/src/main.ts', 'app/src/alias.ts'], loc: 30, kind: 'TypeScript' },
+    { id: 'lib', label: 'lib', path: 'lib', files: ['lib/src/store.ts'], loc: 12, kind: 'TypeScript' },
+  ],
+  edges: [{ from: 'app', to: 'lib', weight: 2, evidence: [{ file: 'app/src/main.ts', line: 1, spec: '../lib/src/store' }] }],
+  externals: [{ name: 'express', usedBy: ['app'] }],
+  unsupported: [],
+}
+
 const DETAIL: CommitDetail = {
   sha: HEAD,
   subject: "Merge branch 'feat/x'",
@@ -109,6 +120,7 @@ function stubFetch(): void {
     }
     if (url === '/api/repos/repo-1') return jsonResponse(SNAPSHOT)
     if (url === '/api/repos/repo-1/commits') return jsonResponse(GRAPH)
+    if (url === '/api/repos/repo-1/modules') return jsonResponse(MODULES)
     if (url.startsWith('/api/repos/repo-1/commits?')) {
       const params = new URL(url, 'http://test').searchParams
       if (params.get('q') === 'real') {
@@ -215,6 +227,21 @@ describe('repository intake', () => {
 
     await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/search?q=real'), expect.anything()))
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).includes(`/api/repos/repo-1/commits/${PARENT}`))).toBe(true))
+  })
+
+  it('renders the real module graph and its evidence in the workspace', async () => {
+    render(<App />)
+    await analyze()
+    fireEvent.click(await screen.findByRole('button', { name: /Open workspace/ }))
+    expect((await screen.findAllByText("Merge branch 'feat/x'")).length).toBeGreaterThan(0)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Modules' }))
+    const app = await screen.findByRole('button', { name: 'app module' })
+    expect(fetch).toHaveBeenCalledWith('/api/repos/repo-1/modules')
+    fireEvent.click(app)
+    expect(await screen.findByText('TypeScript module · 2 files · 30 lines. Imports are resolved from source, not guessed.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '← All modules' }))
+    expect(await screen.findByText('express')).toBeTruthy()
   })
 
   it('rejects a non-GitHub URL without calling the API', () => {

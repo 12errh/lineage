@@ -85,3 +85,46 @@ export interface SearchResponse {
   query: string
   results: SearchHit[]
 }
+
+export interface ModuleEvidence {
+  file: string
+  line: number
+  spec: string
+}
+
+export interface ModuleInfo {
+  id: string
+  label: string
+  path: string
+  files: string[]
+  loc: number
+  kind: string
+}
+
+export interface ModuleEdge {
+  from: string
+  to: string
+  weight: number
+  evidence: ModuleEvidence[]
+}
+
+export interface ExternalPackage {
+  name: string
+  usedBy: string[]
+}
+
+export interface UnsupportedLanguage {
+  lang: string
+  files: number
+}
+
+export interface ModuleGraph {
+  modules: ModuleInfo[]
+  edges: ModuleEdge[]
+  externals: ExternalPackage[]
+  unsupported: UnsupportedLanguage[]
+}
+
+export interface ModuleGraphResponse extends ModuleGraph {
+  repoId: string
+}

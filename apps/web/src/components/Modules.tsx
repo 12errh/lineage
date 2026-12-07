@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronRight, CircleOff, FileCode2, Flame, Hand, Package, RefreshCcw, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useApp } from "../store";
-import { COMMITS, EDGES, EXTERNALS, MODULES, UNSUPPORTED, type Edge } from "../lib/data";
+import type { ModuleEdge } from "@raswar/shared";
 import { blastRadius, dependedOnBy, dependsOn, isCycleEdge, layoutModules } from "../lib/graph";
 import { Segmented, Skeleton, SPRING, Tag } from "./ui";
 import { cn } from "../utils/cn";
@@ -10,15 +10,17 @@ import { cn } from "../utils/cn";
 const NW = 150, NH = 58, GX = 186, GY = 124, PAD = 70;
 
 export default function Modules() {
-  const { mod, selectModule } = useApp();
+  const { mod, selectModule, modules: data, modulesState, modulesError, loadModules } = useApp();
+  const modules = data?.modules ?? [];
+  const edges = data?.edges ?? [];
   const [blast, setBlast] = useState<"on" | "off">("on");
-  const [hover, setHover] = useState<{ e: Edge; x: number; y: number } | null>(null);
+  const [hover, setHover] = useState<{ e: ModuleEdge; x: number; y: number } | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
-  const [loading, setLoading] = useState(true);
-  useEffect(() => { const t = setTimeout(() => setLoading(false), 500); return () => clearTimeout(t); }, []);
+  useEffect(() => { if (modulesState === "idle") loadModules(); }, [modulesState, loadModules]);
+  const loading = modulesState === "idle" || modulesState === "loading";
 
-  const L = useMemo(() => layoutModules(), []);
+  const L = useMemo(() => layoutModules(modules, edges), [modules, edges]);
   const byLayer = useMemo(() => {
     const m: Record<number, number> = {};
     L.nodes.forEach((n) => (m[n.layer] = (m[n.layer] ?? 0) + 1));
@@ -30,10 +32,10 @@ export default function Modules() {
     const cnt = byLayer[n.layer];
     return [n.id, { x: W / 2 + (n.order - (cnt - 1) / 2) * GX, y: PAD + NH / 2 + n.layer * GY }];
   })), [L, byLayer, W]);
-  const cyc = useMemo(() => new Set(EDGES.filter(isCycleEdge).flatMap((e) => [e.from, e.to])), []);
-  const blastSet = useMemo(() => (mod ? new Map(blastRadius(mod).map((b) => [b.id, b.depth])) : new Map<string, number>()), [mod]);
+  const cyc = useMemo(() => new Set(edges.filter((e) => isCycleEdge(edges, e)).flatMap((e) => [e.from, e.to])), [edges]);
+  const blastSet = useMemo(() => (mod ? new Map(blastRadius(edges, mod).map((b) => [b.id, b.depth])) : new Map<string, number>()), [edges, mod]);
 
-  const path = (e: Edge) => {
+  const path = (e: ModuleEdge) => {
     const a = pos[e.from], b = pos[e.to];
     if (L.back.has(`${e.from}>${e.to}`) || b.y <= a.y) {
       const dx = NW / 2 + 54;
@@ -43,7 +45,7 @@ export default function Modules() {
     const y1 = a.y + NH / 2, y2 = b.y - NH / 2, m = (y2 - y1) / 2;
     return `M${a.x} ${y1}C${a.x} ${y1 + m} ${b.x} ${y2 - m} ${b.x} ${y2}`;
   };
-  const state = (e: Edge) => {
+  const state = (e: ModuleEdge) => {
     if (hover?.e === e) return "hover";
     if (!mod) return "idle";
     if (e.from === mod) return "out";
@@ -66,8 +68,14 @@ export default function Modules() {
         </div>
         <div className="material pointer-events-none absolute bottom-4 left-4 z-10 flex items-center gap-1.5 rounded-full border-[0.5px] border-line px-3 py-1.5 text-[12px] text-ink-3"><Hand size={12} />Drag to pan · click a module</div>
 
-        {loading ? (
+        {modulesState === "error" ? (
+          <div className="grid h-full place-items-center px-6 text-center">
+            <div className="max-w-sm"><p className="text-[13px] leading-5 text-ink-3">{modulesError}</p><button onClick={loadModules} className="press mt-3 rounded-control-lg border-[0.5px] border-line-strong px-3 py-1.5 text-[12.5px] font-semibold hover:bg-hover">Retry</button></div>
+          </div>
+        ) : loading ? (
           <div className="grid h-full place-items-center"><div className="grid grid-cols-3 gap-8">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-14 w-36 rounded-[12px]" />)}</div></div>
+        ) : modules.length === 0 ? (
+          <div className="grid h-full place-items-center px-6 text-center"><p className="max-w-sm text-[13px] leading-5 text-ink-3">No supported source files were found. Lineage maps TypeScript, JavaScript, Python and Java today.</p></div>
         ) : (
           <motion.div drag dragElastic={0.12} dragMomentum dragTransition={{ power: 0.25, timeConstant: 260 }} dragConstraints={{ left: -240, right: 240, top: -160, bottom: 160 }}
             onDragStart={() => { dragging.current = true; setHover(null); }} onDragEnd={() => setTimeout(() => (dragging.current = false), 0)}
@@ -78,9 +86,9 @@ export default function Modules() {
                   <marker key={k} id={`ar-${k}`} viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L6 4L1 7" stroke={stroke[k]} strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round" /></marker>
                 ))}
               </defs>
-              {EDGES.map((e, i) => {
+              {edges.map((e, i) => {
                 const st = state(e);
-                const cycle = isCycleEdge(e);
+                const cycle = isCycleEdge(edges, e);
                 const d = path(e);
                 return (
                   <g key={`${e.from}>${e.to}`}>
@@ -94,11 +102,11 @@ export default function Modules() {
               })}
             </svg>
             {L.nodes.map((n) => {
-              const m = MODULES.find((x) => x.id === n.id)!;
+              const m = modules.find((x) => x.id === n.id)!;
               const p = pos[n.id];
               const sel = mod === n.id;
               const depth = blast === "on" ? blastSet.get(n.id) : undefined;
-              const connected = !mod || sel || EDGES.some((e) => (e.from === mod && e.to === n.id) || (e.to === mod && e.from === n.id));
+              const connected = !mod || sel || edges.some((e) => (e.from === mod && e.to === n.id) || (e.to === mod && e.from === n.id));
               const dim = mod && !connected && depth === undefined;
               return (
                 <motion.button key={n.id} initial={{ opacity: 0, scale: 0.85, y: 8 }} animate={{ opacity: dim ? 0.4 : 1, scale: 1, y: 0 }} transition={{ ...SPRING, delay: n.layer * 0.07 + n.order * 0.03 }}
@@ -121,7 +129,7 @@ export default function Modules() {
               className="material-thick shadow-pop pointer-events-none absolute z-20 w-[300px] rounded-[12px] border-[0.5px] border-line-strong p-3" style={{ left: Math.min(hover.x + 14, (wrap.current?.clientWidth ?? 600) - 316), top: hover.y + 14 }}>
               <div className="mb-1.5 flex items-center gap-1.5 text-[13px] font-semibold">{hover.e.from}<ChevronRight size={12} className="text-ink-4" />{hover.e.to}<span className="ml-auto text-[11.5px] font-normal text-ink-3">{hover.e.evidence.length} import{hover.e.evidence.length > 1 ? "s" : ""}</span></div>
               <ul className="space-y-1.5">{hover.e.evidence.map((v) => <li key={v.file + v.line} className="font-mono text-[11.5px] leading-4"><span className="text-ink">{v.file}</span><span className="text-brand">:{v.line}</span><div className="text-ink-3">from “{v.spec}”</div></li>)}</ul>
-              {isCycleEdge(hover.e) && <div className="mt-2 flex items-center gap-1 text-[11.5px] text-warn"><RefreshCcw size={11} />Part of a cycle — shown once, not dropped</div>}
+              {isCycleEdge(edges, hover.e) && <div className="mt-2 flex items-center gap-1 text-[11.5px] text-warn"><RefreshCcw size={11} />Part of a cycle — shown once, not dropped</div>}
             </motion.div>
           )}
         </AnimatePresence>
@@ -133,9 +141,13 @@ export default function Modules() {
 }
 
 function ModulePanel() {
-  const { mod, selectModule, selectCommit } = useApp();
+  const { mod, selectModule, modules: data } = useApp();
   const [open, setOpen] = useState<string | null>(null);
-  const m = MODULES.find((x) => x.id === mod);
+  const modules = data?.modules ?? [];
+  const edges = data?.edges ?? [];
+  const externals = data?.externals ?? [];
+  const unsupported = data?.unsupported ?? [];
+  const m = modules.find((x) => x.id === mod);
 
   if (!m) {
     return (
@@ -143,24 +155,23 @@ function ModulePanel() {
         <h2 className="text-[19px] font-semibold tracking-[-0.02em]">Module map</h2>
         <p className="mt-1 text-[13px] leading-5 text-ink-3">Derived from import statements only. No model is involved in this graph.</p>
         <div className="mt-4 grid grid-cols-3 gap-2">
-          {[["Modules", MODULES.length], ["Edges", EDGES.length], ["In cycles", new Set(EDGES.filter(isCycleEdge).flatMap((e) => [e.from, e.to])).size]].map(([k, v]) => (
+          {[["Modules", modules.length], ["Edges", edges.length], ["In cycles", new Set(edges.filter((e) => isCycleEdge(edges, e)).flatMap((e) => [e.from, e.to])).size]].map(([k, v]) => (
             <div key={k as string} className="rounded-control-lg bg-hover px-3 py-2"><div className="text-[17px] font-semibold tabular-nums">{v}</div><div className="text-[11.5px] text-ink-3">{k}</div></div>
           ))}
         </div>
         <h3 className="mt-6 mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.05em] text-ink-3 uppercase"><Package size={12} />External packages</h3>
-        <div className="flex flex-wrap gap-1.5">{EXTERNALS.map((x) => <Tag key={x.name} className="font-mono">{x.name}</Tag>)}</div>
+        <div className="flex flex-wrap gap-1.5">{externals.map((x) => <Tag key={x.name} className="font-mono">{x.name}</Tag>)}</div>
         <p className="mt-2 text-[12px] text-ink-4">Externals aren't drawn as module edges.</p>
         <h3 className="mt-6 mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.05em] text-ink-3 uppercase"><CircleOff size={12} />Unsupported</h3>
-        <div className="space-y-1.5">{UNSUPPORTED.map((u) => <div key={u.lang} className="flex items-center justify-between rounded-control-lg border-[0.5px] border-line px-3 py-2 text-[13px]"><span>{u.lang}</span><span className="text-ink-3">{u.files} files not analysed</span></div>)}</div>
+        <div className="space-y-1.5">{unsupported.map((u) => <div key={u.lang} className="flex items-center justify-between rounded-control-lg border-[0.5px] border-line px-3 py-2 text-[13px]"><span>{u.lang}</span><span className="text-ink-3">{u.files} files not analysed</span></div>)}</div>
         <div className="mt-8 rounded-[12px] border-[0.5px] border-dashed border-line-strong px-4 py-6 text-center text-[13px] text-ink-3">Select a module to see what it depends on, what depends on it, and what breaks if you change it.</div>
       </div>
     );
   }
 
-  const deps = dependsOn(m.id), users = dependedOnBy(m.id), br = blastRadius(m.id);
-  const lastCommit = (file: string) => COMMITS.find((c) => c.files.some((f) => f.path === `${m.path}/${file}`));
+  const deps = dependsOn(edges, m.id), users = dependedOnBy(edges, m.id), br = blastRadius(edges, m.id);
 
-  const EdgeList = ({ list, dir }: { list: Edge[]; dir: "out" | "in" }) => (
+  const EdgeList = ({ list, dir }: { list: ModuleEdge[]; dir: "out" | "in" }) => (
     <ul className="space-y-1">
       {list.map((e) => {
         const other = dir === "out" ? e.to : e.from;
@@ -168,7 +179,7 @@ function ModulePanel() {
         return (
           <li key={k} className="rounded-[10px] border-[0.5px] border-line">
             <div className="flex items-center">
-              <button onClick={() => selectModule(other)} className="press flex h-9 min-w-0 flex-1 items-center gap-2 rounded-l-[10px] px-3 text-left text-[13px] font-semibold hover:bg-hover">{other}{isCycleEdge(e) && <RefreshCcw size={11} className="text-warn" />}</button>
+              <button onClick={() => selectModule(other)} className="press flex h-9 min-w-0 flex-1 items-center gap-2 rounded-l-[10px] px-3 text-left text-[13px] font-semibold hover:bg-hover">{other}{isCycleEdge(edges, e) && <RefreshCcw size={11} className="text-warn" />}</button>
               <button onClick={() => setOpen(open === k ? null : k)} aria-expanded={open === k} className="press flex h-9 items-center gap-1 rounded-r-[10px] px-2.5 text-[12px] text-ink-3 hover:bg-hover">{e.evidence.length} evidence<motion.span animate={{ rotate: open === k ? 90 : 0 }}><ChevronRight size={12} /></motion.span></button>
             </div>
             <AnimatePresence initial={false}>{open === k && (
@@ -186,7 +197,7 @@ function ModulePanel() {
     <motion.div key={m.id} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} transition={SPRING} className="p-5">
       <button onClick={() => selectModule(null)} className="press mb-3 text-[12.5px] text-ink-3 hover:text-ink">← All modules</button>
       <div className="flex items-center gap-2"><h2 className="text-[22px] font-semibold tracking-[-0.025em]">{m.label}</h2><Tag className="font-mono">{m.path}</Tag></div>
-      <p className="mt-1.5 text-[13.5px] leading-5 text-ink-2">{m.summary}</p>
+      <p className="mt-1.5 text-[13.5px] leading-5 text-ink-2">{m.kind} module · {m.files.length} files · {m.loc} lines. Imports are resolved from source, not guessed.</p>
       <div className="mt-4 grid grid-cols-4 gap-2">
         {[["Files", m.files.length], ["LOC", m.loc], ["Imports", deps.length], ["Used by", users.length]].map(([k, v]) => (
           <div key={k as string} className="rounded-control-lg bg-hover px-2.5 py-2"><div className="text-[16px] font-semibold tabular-nums">{v}</div><div className="text-[11px] text-ink-3">{k}</div></div>
@@ -199,7 +210,7 @@ function ModulePanel() {
           <div className="flex items-start gap-2.5 rounded-[12px] bg-ok-soft px-3.5 py-3 text-[13px] leading-[19px] text-ok"><ShieldCheck size={16} className="mt-px shrink-0" /><span>Nothing depends on <strong className="font-semibold">{m.label}</strong>. Changes here can't ripple into other modules.</span></div>
         ) : (
           <>
-            <div className="mb-2 flex items-center gap-1.5 text-[13px]"><TriangleAlert size={13} className="text-warn" /><strong className="font-semibold">{br.length}</strong> of {MODULES.length - 1} modules are affected, directly or transitively.</div>
+            <div className="mb-2 flex items-center gap-1.5 text-[13px]"><TriangleAlert size={13} className="text-warn" /><strong className="font-semibold">{br.length}</strong> of {modules.length - 1} modules are affected, directly or transitively.</div>
             <ul className="space-y-1">
               {br.map((b) => (
                 <li key={b.id}><button onClick={() => selectModule(b.id)} className="press flex h-9 w-full items-center gap-2.5 rounded-[10px] px-3 text-left text-[13px] hover:bg-hover">
@@ -218,10 +229,9 @@ function ModulePanel() {
       <section className="mt-6">
         <h3 className="mb-2 text-[11px] font-semibold tracking-[0.05em] text-ink-3 uppercase">Files · {m.files.length}</h3>
         <ul className="space-y-0.5">
-          {m.files.map((f) => {
-            const c = lastCommit(f);
-            return <li key={f}><button disabled={!c} onClick={() => c && selectCommit(c.sha, `${m.path}/${f}`)} className="press flex h-8 w-full items-center gap-2 rounded-control-lg px-2 text-left hover:bg-hover"><FileCode2 size={13} className="text-ink-4" /><span className="flex-1 truncate font-mono text-[12.5px]">{f}</span>{c && <span className="font-mono text-[11px] text-ink-4">{c.sha}</span>}</button></li>;
-          })}
+          {m.files.map((f) => (
+            <li key={f} className="flex h-8 items-center gap-2 rounded-control-lg px-2"><FileCode2 size={13} className="shrink-0 text-ink-4" /><span className="truncate font-mono text-[12.5px]" title={f}>{f.slice(m.path.length + 1)}</span></li>
+          ))}
         </ul>
       </section>
     </motion.div>

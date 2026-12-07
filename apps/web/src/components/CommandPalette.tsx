@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Boxes, CornerDownLeft, GitCommitHorizontal, Lightbulb, MessageCircle, Moon, Search, Settings2, Sparkles, User, GitGraph } from "lucide-react";
 import { useApp } from "../store";
-import { AUTHORS, MODULES } from "../lib/data";
+import { AUTHORS } from "../lib/data";
 import { searchCommits as searchApi } from "../lib/api";
 import type { SearchHit } from "@raswar/shared";
 import { Kbd, SPRING_FAST } from "./ui";
@@ -49,7 +49,7 @@ export default function CommandPalette() {
     if (!ql) return [...app.commits.slice(0, 4).map((c): Item => ({ id: c.sha, group: "Recent commits", label: c.message, hint: c.sha.slice(0, 7), icon: GitCommitHorizontal, run: go(() => app.selectCommit(c.sha)) })), ...actions];
 
     const commits = hits.map((hit): Item => ({ id: hit.sha, group: "Commits", label: hit.subject, hint: hit.sha.slice(0, 7), icon: GitCommitHorizontal, run: go(() => app.selectCommit(hit.sha)) }));
-    const mods = MODULES.filter((m) => m.label.toLowerCase().includes(ql)).map((m): Item => ({ id: "m-" + m.id, group: "Modules", label: m.label, hint: m.path, icon: Boxes, run: go(() => { app.setView("modules"); app.selectModule(m.id); }) }));
+    const mods = (app.modules?.modules ?? []).filter((m) => m.label.toLowerCase().includes(ql)).map((m): Item => ({ id: "m-" + m.id, group: "Modules", label: m.label, hint: m.path, icon: Boxes, run: go(() => { app.setView("modules"); app.selectModule(m.id); }) }));
     const authors = Object.entries(AUTHORS).filter(([, a]) => a.name.toLowerCase().includes(ql)).map(([k, a]): Item => ({ id: "u-" + k, group: "Authors", label: `Commits by ${a.name}`, icon: User, run: go(() => { app.resetFilters(); app.setFilters({ author: k }); app.setView("history"); }) }));
     return [...commits, ...mods, ...authors, ...actions];
   }, [q, hits]); // eslint-disable-line react-hooks/exhaustive-deps

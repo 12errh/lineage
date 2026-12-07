@@ -97,3 +97,32 @@ export function makeBigDiffRepo(base: string): string {
   commit(dir, 'B2: rewrite to five hundred', 'big.txt', lines(500), '2024-01-02T00:00:00Z')
   return dir
 }
+
+/** Six top-level modules across TypeScript, Python and Java, with a cycle, an alias and externals. */
+export function makeMultilangRepo(base: string): string {
+  const dir = join(base, 'multilang-repo')
+  mkdirSync(dir, { recursive: true })
+  git(dir, ['init', '-b', 'main'])
+
+  const files: Record<string, string> = {
+    'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: '.', paths: { '@lib/*': ['lib/src/*'] } } }) + '\n',
+    'app/src/main.ts': 'import { store } from "../../lib/src/store";\nimport express from "express";\nexport const boot = () => [store, express];\n',
+    'app/src/alias.ts': 'import { store } from "@lib/store";\nexport const aliased = store;\n',
+    'lib/src/store.ts': 'import { boot } from "../../app/src/main";\nexport const store = boot;\n',
+    'pyapi/__init__.py': '',
+    'pyapi/api.py': 'import pyshared.util\nfrom .local import helper\n',
+    'pyapi/local.py': 'helper = 1\n',
+    'pyshared/__init__.py': '',
+    'pyshared/util.py': 'def util():\n    return 1\n',
+    'shared/src/com/acme/shared/Core.java': 'package com.acme.shared;\n\npublic class Core {}\n',
+    'services/src/com/acme/svc/Api.java': 'package com.acme.svc;\n\nimport com.acme.shared.Core;\nimport com.google.common.collect.Lists;\n\npublic class Api {}\n',
+    'script.sh': '#!/bin/sh\necho hello\n',
+  }
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(join(dir, path, '..'), { recursive: true })
+    writeFileSync(join(dir, path), content)
+  }
+  git(dir, ['add', '-A'], '2024-01-01T00:00:00Z')
+  git(dir, ['commit', '-m', 'ML: three-language fixture'], '2024-01-01T00:00:00Z')
+  return dir
+}

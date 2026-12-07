@@ -4,6 +4,7 @@ import { ArrowRight, Flame, GitCompareArrows, Route } from "lucide-react";
 import { useApp } from "../store";
 import { AUTHORS, COMMITS, MODULES } from "../lib/data";
 import { learningPath } from "../lib/graph";
+import { EDGES } from "../lib/data";
 import { Avatar, SPRING, Tag } from "./ui";
 
 const COCHANGE = [
@@ -26,7 +27,7 @@ export default function Insights() {
     }));
     return [...m.values()].filter((x) => !x.path.endsWith("package-lock.json")).sort((a, b) => b.churn - a.churn).slice(0, 8);
   }, []);
-  const path = useMemo(() => learningPath(), []);
+  const path = useMemo(() => learningPath(MODULES, EDGES), []);
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">

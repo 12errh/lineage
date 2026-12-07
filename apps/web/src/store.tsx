@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AUTHORS, BRANCHES, BY_SHA, COMMITS, type Commit } from "./lib/data";
 import { adaptCommits, type RepoSummary } from "./lib/adapt";
-import { getCommitDetail, getCommitDiff, getCommits } from "./lib/api";
-import type { CommitDetail, FileDiff } from "@raswar/shared";
+import { getCommitDetail, getCommitDiff, getCommits, getModules } from "./lib/api";
+import type { CommitDetail, FileDiff, ModuleGraphResponse } from "@raswar/shared";
 import type { Scope } from "./lib/ai";
 
 export type View = "history" | "modules" | "insights";
@@ -24,6 +24,10 @@ interface Ctx {
   authors: typeof AUTHORS;
   graph: GraphState;
   graphError: string | null;
+  modules: ModuleGraphResponse | null;
+  modulesState: "idle" | "loading" | "ready" | "error";
+  modulesError: string | null;
+  loadModules: () => void;
   details: Record<string, LoadState<CommitDetail>>;
   patches: Record<string, LoadState<FileDiff>>;
   loadDetail: (sha: string, force?: boolean) => void;
@@ -68,6 +72,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [authors, setAuthors] = useState<Ctx["authors"]>(AUTHORS);
   const [graph, setGraph] = useState<GraphState>("idle");
   const [graphError, setGraphError] = useState<string | null>(null);
+  const [modules, setModules] = useState<ModuleGraphResponse | null>(null);
+  const [modulesState, setModulesState] = useState<Ctx["modulesState"]>("idle");
+  const [modulesError, setModulesError] = useState<string | null>(null);
+  const modulesInflight = useRef(false);
   const [details, setDetails] = useState<Record<string, LoadState<CommitDetail>>>({});
   const [patches, setPatches] = useState<Record<string, LoadState<FileDiff>>>({});
   const detailInflight = useRef(new Set<string>());
@@ -133,6 +141,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setPatches((prev) => ({ ...prev, [key]: { status: "error", error: error instanceof Error ? error.message : "patch unavailable" } }));
       });
   }, [repo, patches]);
+  const loadModules = useCallback(() => {
+    const repoId = repo?.id;
+    if (!repoId || modulesInflight.current) return;
+    modulesInflight.current = true;
+    setModulesState("loading");
+    setModulesError(null);
+    void getModules(repoId)
+      .then((data) => { setModules(data); setModulesState("ready"); })
+      .catch((error: unknown) => { setModulesState("error"); setModulesError(error instanceof Error ? error.message : "module graph unavailable"); })
+      .finally(() => { modulesInflight.current = false; });
+  }, [repo]);
   const scope: Scope = scopeKind === "commit" ? { kind: "commit", sha } : scopeKind === "module" && mod ? { kind: "module", id: mod } : { kind: "global" };
 
   const enterWorkspace = useCallback((next: RepoSummary) => {
@@ -143,6 +162,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setGraphError(null);
     setDetails({});
     setPatches({});
+    setModules(null);
+    setModulesState("idle");
+    setModulesError(null);
+    modulesInflight.current = false;
     detailInflight.current.clear();
     patchInflight.current.clear();
     setF(NO_FILTERS);
@@ -191,7 +214,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [repo, stage, filters, flash]);
 
   const value = useMemo<Ctx>(() => ({
-    stage, setStage, repo, enterWorkspace, commits, total, bySha, branches, authors, graph, graphError,
+    stage, setStage, repo, enterWorkspace, commits, total, bySha, branches, authors, graph, graphError, modules, modulesState, modulesError, loadModules,
     view, setView, sha, selectCommit, file, setFile, mod, selectModule: setMod,
     details, patches, loadDetail, loadPatch,
     filters, setFilters: (f) => setF((p) => ({ ...p, ...f })), resetFilters: () => setF(NO_FILTERS),
@@ -199,7 +222,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     palette, setPalette, range, setRange, chat, setChat, scope,
     setScopeKind: (k) => setScopeKind(k === "module" && !mod ? "global" : k),
     llm, setLlm: (l) => setL((p) => ({ ...p, ...l })), settings, setSettings, toast, flash,
-  }), [stage, repo, enterWorkspace, commits, total, bySha, branches, authors, graph, graphError, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [stage, repo, enterWorkspace, commits, total, bySha, branches, authors, graph, graphError, modules, modulesState, modulesError, loadModules, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <C.Provider value={value}>{children}</C.Provider>;
 }

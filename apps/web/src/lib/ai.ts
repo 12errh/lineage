@@ -1,12 +1,30 @@
 // Deterministic stand-ins for the AI layer so the UI can show every state:
 // streaming, verified citations, heuristic mode, insufficient evidence.
 import { BY_SHA, COMMITS, MODULES, EDGES, modOf, rangeCommits, stats, AUTHORS, type Commit } from "./data";
-import { blastRadius, dependedOnBy, dependsOn } from "./graph";
 
 export type Cite = { cite: string; type: "sha" | "file" | "module" };
 export type Part = string | Cite;
 export interface Block { kind: "p" | "li" | "risk"; parts: Part[] }
 export interface Explanation { mode: "ai" | "heuristic"; blocks: Block[]; verified: number; dropped: number }
+
+const dependsOn = (id: string) => EDGES.filter((e) => e.from === id);
+const dependedOnBy = (id: string) => EDGES.filter((e) => e.to === id);
+const blastRadius = (id: string) => {
+  const seen = new Map<string, { depth: number; via: string }>();
+  let frontier = [id];
+  let depth = 0;
+  while (frontier.length) {
+    depth += 1;
+    const next: string[] = [];
+    frontier.forEach((n) => dependedOnBy(n).forEach((e) => {
+      if (e.from === id || seen.has(e.from)) return;
+      seen.set(e.from, { depth, via: n });
+      next.push(e.from);
+    }));
+    frontier = next;
+  }
+  return [...seen.entries()].map(([k, v]) => ({ id: k, ...v })).sort((a, b) => a.depth - b.depth || dependedOnBy(b.id).length - dependedOnBy(a.id).length);
+};
 
 const sha = (v: string): Cite => ({ cite: v, type: "sha" });
 const file = (v: string): Cite => ({ cite: v, type: "file" });
