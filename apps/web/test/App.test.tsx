@@ -321,6 +321,8 @@ describe('repository intake', () => {
   it('renders hotspots and the learning path from the API', async () => {
     render(<App />)
     await analyze()
+    expect(await screen.findByText('Start here')).toBeTruthy()
+    expect(fetch).toHaveBeenCalledWith('/api/repos/repo-1/insights')
     fireEvent.click(await screen.findByRole('button', { name: /Open workspace/ }))
     await screen.findAllByText("Merge branch 'feat/x'")
 

@@ -168,7 +168,7 @@ Slices 0–10 are the **shippable core**. 11–13 are required by the spec. 14 i
 **Build:** an "Insights" view + the learning path on the repo landing state.
 **Demo:** 20 creativity marks.
 
-- [x] Slice 14 — `GET /api/repos/:id/insights` (hotspots over non-merge churn with newest commit, co-change pairs at ≥3 with confidence ratio, layered learning path entry-first, cached per repo); `Insights` view reads the endpoint, hotspot rows open the touching commit, path rows open the module, contributors come from real authors; 6 server tests + 1 flow test; browser: zen-proxy churn 6507/6368/1852, four-module path, both interactions
+- [x] Slice 14 — `GET /api/repos/:id/insights` (hotspots over non-merge churn with newest commit, co-change pairs at ≥3 with confidence ratio, layered learning path entry-first, cached per repo); `Insights` view reads the endpoint, hotspot rows open the touching commit, path rows open the module, contributors come from real authors; 6 server tests + 1 flow test; the ready card previews the top three path entries and opens the module; browser: zen-proxy churn 6507/6368/1852, four-module path, all interactions
 
 ## Slice 15 — Polish
 

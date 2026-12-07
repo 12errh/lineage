@@ -16,7 +16,7 @@ interface Ctx {
   stage: "landing" | "workspace";
   setStage: (s: "landing" | "workspace") => void;
   repo: RepoSummary | null;
-  enterWorkspace: (repo: RepoSummary) => void;
+  enterWorkspace: (repo: RepoSummary, moduleId?: string) => void;
   commits: Commit[];
   total: number;
   bySha: Record<string, Commit>;
@@ -31,7 +31,7 @@ interface Ctx {
   insights: InsightsResponse | null;
   insightsState: "idle" | "loading" | "ready" | "error";
   insightsError: string | null;
-  loadInsights: () => void;
+  loadInsights: (repoIdOverride?: string) => void;
   details: Record<string, LoadState<CommitDetail>>;
   patches: Record<string, LoadState<FileDiff>>;
   loadDetail: (sha: string, force?: boolean) => void;
@@ -183,8 +183,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .catch((error: unknown) => { setModulesState("error"); setModulesError(error instanceof Error ? error.message : "module graph unavailable"); })
       .finally(() => { modulesInflight.current = false; });
   }, [repo]);
-  const loadInsights = useCallback(() => {
-    const repoId = repo?.id;
+  const loadInsights = useCallback((repoIdOverride?: string) => {
+    const repoId = repoIdOverride ?? repo?.id;
     if (!repoId || insightsInflight.current) return;
     insightsInflight.current = true;
     setInsightsState("loading");
@@ -196,10 +196,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [repo]);
   const scope: Scope = scopeKind === "commit" ? { kind: "commit", sha } : scopeKind === "module" && mod ? { kind: "module", id: mod } : { kind: "global" };
 
-  const enterWorkspace = useCallback((next: RepoSummary) => {
+  const enterWorkspace = useCallback((next: RepoSummary, moduleId?: string) => {
     setRepo(next);
     setStage("workspace");
-    setView("history");
+    setView(moduleId ? "modules" : "history");
+    setMod(moduleId ?? null);
     setGraph("loading");
     setGraphError(null);
     setDetails({});

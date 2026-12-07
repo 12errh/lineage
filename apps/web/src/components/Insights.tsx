@@ -32,7 +32,7 @@ export default function Insights() {
         {insightsState === "loading" && <p className="mt-2 text-[12.5px] text-ink-4">Computing insights…</p>}
         {insightsState === "error" && (
           <p className="mt-2 text-[12.5px] text-ink-3">Insights unavailable: {insightsError}{" "}
-            <button onClick={loadInsights} className="underline underline-offset-2 hover:text-ink">retry</button>
+            <button onClick={() => loadInsights()} className="underline underline-offset-2 hover:text-ink">retry</button>
           </p>
         )}
 

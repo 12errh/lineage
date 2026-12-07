@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, Check, CircleAlert, GitBranch, Loader2, RotateCcw, Zap } from "lucide-react";
 import { ApiError, createRepo, getRepo, type RepoSnapshot } from "../lib/api";
+import { useApp } from "../store";
 import { SPRING } from "./ui";
 import { cn } from "../utils/cn";
 
@@ -149,6 +150,11 @@ export function useIntake(): IntakeState {
 
 export function IntakePanel({ intake, onOpen }: { intake: IntakeState; onOpen: () => void }) {
   const { status, step, failure, cached, submit, reset, url, repo } = intake;
+  const app = useApp();
+  const repoId = status === "ready" ? repo?.id : undefined;
+  const loadInsights = app.loadInsights;
+  useEffect(() => { if (repoId) loadInsights(repoId); }, [repoId, loadInsights]);
+  const path = app.insights?.learningPath.slice(0, 3) ?? [];
   return (
     <AnimatePresence mode="popLayout" initial={false}>
       {status !== "idle" && (
@@ -233,6 +239,20 @@ export function IntakePanel({ intake, onOpen }: { intake: IntakeState; onOpen: (
                   </div>
                 ))}
               </div>
+              {path.length > 0 && (
+                <div className="mt-4">
+                  <div className="text-[11px] tracking-[0.14em] text-white/35 uppercase">Start here</div>
+                  <div className="mt-1 space-y-0.5">
+                    {path.map((p, i) => (
+                      <button key={p.id} onClick={() => app.enterWorkspace(repo, p.id)} className="press flex w-full items-center gap-2 rounded-control px-2 py-1 text-left hover:bg-white/[0.06]">
+                        <span className="text-[11px] text-white/30 tabular-nums">{i + 1}</span>
+                        <span className="truncate text-[13px] text-white/85">{p.id}</span>
+                        <span className="ml-auto shrink-0 text-[11.5px] text-white/40">{p.fanIn === 0 ? "entry point" : `${p.fanIn} importer${p.fanIn === 1 ? "" : "s"}`}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <button onClick={onOpen} className="press mt-5 inline-flex h-10 w-full items-center justify-center gap-2 rounded-control-lg bg-white text-[14px] font-semibold text-sand-900 hover:bg-sand-100">
                 Open workspace <ArrowRight size={15} />
               </button>
