@@ -3,6 +3,7 @@ import { buildFacts, countDefaultBranch, type Facts } from '../core/gitFacts'
 import { pickaxeFirst } from '../core/pickaxe'
 import { buildModuleGraph } from '../core/moduleGraph'
 import { buildSearchIndex, type SearchIndex } from '../core/search'
+import { findCoChanges, findHotspots, learningPath } from '../core/insights'
 import { mkdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { AppError } from '../errors'
@@ -10,7 +11,7 @@ import { config } from '../config'
 import { execGit } from '../util/exec'
 import { cloneRepo, directorySize, type PhaseEvent } from './clone'
 import type { ParsedRepo } from './url'
-import type { ModuleGraph, SearchHit } from '@raswar/shared'
+import type { Insights, ModuleGraph, SearchHit } from '@raswar/shared'
 
 export interface RepoSnapshot {
   id: string
@@ -50,6 +51,7 @@ export class RepoStore {
   readonly #listeners = new Map<string, Set<RepoListener>>()
   readonly #indexes = new Map<string, SearchIndex>()
   readonly #moduleGraphs = new Map<string, ModuleGraph>()
+  readonly #insights = new Map<string, Insights>()
 
   repoDir(id: string): string {
     return join(config().cacheDir, 'repos', id)
@@ -100,6 +102,23 @@ export class RepoStore {
     const graph = await buildModuleGraph(entry.dir)
     this.#moduleGraphs.set(repoId, graph)
     return graph
+  }
+
+  async insights(repoId: string): Promise<Insights | undefined> {
+    const entry = this.#entries.get(repoId)
+    if (!entry || entry.status !== 'ready') return undefined
+    const cached = this.#insights.get(repoId)
+    if (cached) return cached
+    const facts = await this.facts(repoId)
+    const graph = await this.moduleGraph(repoId)
+    if (!facts || !graph) return undefined
+    const value: Insights = {
+      hotspots: findHotspots(facts.commits),
+      cochanges: findCoChanges(facts.commits),
+      learningPath: learningPath(graph.modules, graph.edges, facts.commits),
+    }
+    this.#insights.set(repoId, value)
+    return value
   }
 
   async pickaxe(repoId: string, needle: string, branch: string): Promise<string | undefined> {
@@ -204,6 +223,7 @@ export class RepoStore {
     update({ status: 'cloning', phase: 'cloning', percent: 0 }, { type: 'phase', phase: 'cloning', percent: 0 })
     this.#indexes.delete(repoId)
     this.#moduleGraphs.delete(repoId)
+    this.#insights.delete(repoId)
 
     const onPhase = (event: PhaseEvent): void => {
       update(

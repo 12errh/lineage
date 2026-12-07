@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CommitDetail, CommitsResponse, FileDiff, ModuleGraphResponse, SearchResponse } from '@raswar/shared'
+import type { CommitDetail, CommitsResponse, FileDiff, InsightsResponse, ModuleGraphResponse, SearchResponse } from '@raswar/shared'
 import App from '../src/App'
 
 type Listener = (event: MessageEvent<string>) => void
@@ -77,6 +77,16 @@ const MODULES: ModuleGraphResponse = {
   unsupported: [],
 }
 
+const INSIGHTS: InsightsResponse = {
+  repoId: 'repo-1',
+  hotspots: [{ path: 'src/core.ts', commits: 2, churn: 15, authors: ['Ada Lovelace'], sha: HEAD }],
+  cochanges: [{ a: 'src/core.ts', b: 'src/cli.ts', n: 3, ratio: 1 }],
+  learningPath: [
+    { id: 'app', depth: 0, fanIn: 0, fanOut: 1, churn: 15 },
+    { id: 'lib', depth: 1, fanIn: 1, fanOut: 0, churn: 0 },
+  ],
+}
+
 const DETAIL: CommitDetail = {
   sha: HEAD,
   subject: "Merge branch 'feat/x'",
@@ -130,6 +140,7 @@ function stubFetch(): void {
     if (url === '/api/repos/repo-1') return jsonResponse(SNAPSHOT)
     if (url === '/api/repos/repo-1/commits') return jsonResponse(GRAPH)
     if (url === '/api/repos/repo-1/modules') return jsonResponse(MODULES)
+    if (url === '/api/repos/repo-1/insights') return jsonResponse(INSIGHTS)
     if (url.startsWith('/api/repos/repo-1/commits?')) {
       const params = new URL(url, 'http://test').searchParams
       if (params.get('q') === 'real') {
@@ -305,6 +316,21 @@ describe('repository intake', () => {
     expect(reset.textContent).toBe('100%')
     fireEvent.click(screen.getByRole('button', { name: 'Fit to view' }))
     expect(reset.textContent).not.toBe('100%')
+  })
+
+  it('renders hotspots and the learning path from the API', async () => {
+    render(<App />)
+    await analyze()
+    fireEvent.click(await screen.findByRole('button', { name: /Open workspace/ }))
+    await screen.findAllByText("Merge branch 'feat/x'")
+
+    fireEvent.click(screen.getByRole('button', { name: 'Insights' }))
+    expect((await screen.findAllByText('src/core.ts')).length).toBeGreaterThan(0)
+    expect(fetch).toHaveBeenCalledWith('/api/repos/repo-1/insights')
+    expect(screen.getByText('3×')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: /Entry point/ }))
+    expect(await screen.findByText('← All modules')).toBeTruthy()
   })
 
   it('renders the served explanation with verified citations', async () => {

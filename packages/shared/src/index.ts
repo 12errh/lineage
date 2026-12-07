@@ -152,6 +152,39 @@ export interface ModuleGraphResponse extends ModuleGraph {
   repoId: string
 }
 
+export interface Hotspot {
+  path: string
+  commits: number
+  churn: number
+  authors: string[]
+  sha: string
+}
+
+export interface CoChangePair {
+  a: string
+  b: string
+  n: number
+  ratio: number
+}
+
+export interface LearningStep {
+  id: string
+  depth: number
+  fanIn: number
+  fanOut: number
+  churn: number
+}
+
+export interface Insights {
+  hotspots: Hotspot[]
+  cochanges: CoChangePair[]
+  learningPath: LearningStep[]
+}
+
+export interface InsightsResponse extends Insights {
+  repoId: string
+}
+
 export interface RangeTheme {
   title: string
   count: number

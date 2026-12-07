@@ -106,6 +106,7 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 | GET | `/api/repos/:id/commits/:sha/diff` | `?path=` → patch (max 400 lines, `truncated: true`) |
 | GET | `/api/repos/:id/modules` | graph + externals |
 | GET | `/api/repos/:id/modules/:moduleId` | module + blast radius + purpose |
+| GET | `/api/repos/:id/insights` | hotspots, co-change pairs, deterministic learning path |
 | GET | `/api/repos/:id/search` | `?q=&limit=` → ranked commits (subject > author > paths); limit ≤ 50 |
 | POST | `/api/repos/:id/explain/commit` | `{sha}` → SSE progress events → final `{text, citations, mode, confidence, cached}` |
 | POST | `/api/repos/:id/explain/range` | `{from,to}` → SSE progress → summary |
@@ -165,7 +166,15 @@ affected = modules m where path(dependsOn) contains target
 rank by (direct dependents desc, weight desc, churn desc)
 ```
 
-### 5. Retrieval before generation
+### 5. Insights
+
+Computed once per repo, cached next to the module graph, no model involved.
+
+- **Hotspots:** churn = additions + deletions over non-merge commits; lockfiles excluded; top 8 by churn, then commits; each entry carries the newest commit touching the file so the UI can open it.
+- **Co-change:** pairs of files edited in the same non-merge commit (commits up to 200 files); included only at ≥3 co-edits. `ratio = co-edits / min(edits of either file)` — 1.0 means they always move together. Top 6 by co-edits, then ratio.
+- **Learning path:** entry points (no importers) first, then each imported module one layer deeper; cycles resolve to depth 0 on the back edge. Within a layer: more importers, more churn, then id. The order never changes for the same facts.
+
+### 6. Retrieval before generation
 
 `/commits` filters apply to the whole history before pagination: `branch` keeps ancestors of the ref tip; `author` matches name or email exactly; `since`/`until` are inclusive `YYYY-MM-DD`; `path` matches touched files (including deletions); `q` is a case-insensitive substring over subject, author name/email, SHA and touched paths. `total` is the filtered count, and lanes are recomputed on the returned order so a filtered graph compacts instead of dangling. The UI debounces `q` by 220 ms and moves the selection to the first row when the selected commit falls out of the filter.
 
@@ -177,7 +186,7 @@ The chatbot never asks the model to remember the repository.
 4. Keyword search tries `AND` first and retries `OR` when it returns nothing, so one absent word does not turn an answerable question into a refusal.
 5. If pickaxe finds nothing and no commit scores → `insufficient: true` without calling the model. Refusal is cheaper and correct.
 
-### 6. Citation verification (the correctness guard)
+### 7. Citation verification (the correctness guard)
 
 Every model response must be JSON:
 
@@ -195,7 +204,7 @@ Then verify, in code:
 
 This is the difference between "an AI feature" and "an AI feature that scored correctness marks".
 
-### 7. Explanation generation
+### 8. Explanation generation
 
 ```
 commit:  facts(commit, ≤2000 chars of patch, ≤40 hunks) → prose, 3–5 sentences

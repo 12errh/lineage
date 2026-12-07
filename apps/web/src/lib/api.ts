@@ -1,4 +1,4 @@
-import type { CommitDetail, CommitsResponse, FileDiff, HealthResponse, LlmModelsResponse, LlmSettingsRequest, LlmSettingsResponse, ModuleGraphResponse, RangeSummaryResult, SearchResponse } from '@raswar/shared'
+import type { CommitDetail, CommitsResponse, FileDiff, HealthResponse, InsightsResponse, LlmModelsResponse, LlmSettingsRequest, LlmSettingsResponse, ModuleGraphResponse, RangeSummaryResult, SearchResponse } from '@raswar/shared'
 
 export class ApiError extends Error {
   readonly code: string
@@ -48,6 +48,10 @@ export async function getCommits(repoId: string, params?: Record<string, string>
 
 export async function searchCommits(repoId: string, q: string, signal?: AbortSignal): Promise<SearchResponse> {
   return body(await fetch(`/api/repos/${encodeURIComponent(repoId)}/search?q=${encodeURIComponent(q)}&limit=20`, { signal }))
+}
+
+export async function getInsights(repoId: string): Promise<InsightsResponse> {
+  return body(await fetch(`/api/repos/${encodeURIComponent(repoId)}/insights`))
 }
 
 export async function getModules(repoId: string): Promise<ModuleGraphResponse> {
