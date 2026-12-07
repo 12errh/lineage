@@ -15,8 +15,8 @@ theme names, never raw hex values.
 | Landing + intake | **wired** to `POST /api/repos`, SSE phases and the repo snapshot |
 | History graph | **wired** to `GET /api/repos/:id/commits`; real SHAs, parents, lanes, refs, authors, per-commit ± stats |
 | Inspector (commit) | **wired**: identity, date, parents, real stats; file list comes from the first-parent diff and each patch is fetched lazily (400-line cap) |
-| Search + branch/author/date filters | UI present; server filtering arrives in slice 6 |
-| Modules, Insights, Chat, Range summary, Settings, command palette | **mock** — replaced slice by slice |
+| Search + branch/author/date/path filters | **wired**: the filter bar drives `GET /commits` (220 ms debounce on text); lanes are recomputed for the filtered set; the ⌘K palette queries `/api/search` |
+| Modules, Insights, Chat, Range summary, Settings | **mock** — replaced slice by slice |
 
 ## Layout
 
@@ -66,5 +66,5 @@ store theme.
 
 ## Keyboard
 
-`j`/`k` move selection · `Enter` opens the inspector · `⌘K` palette (mock until
-slice 6) · `/` focuses search · `Esc` closes overlays. Focus is always visible.
+`j`/`k` move selection · `Enter` opens the inspector · `⌘K` palette · `/` opens
+chat · `Esc` closes overlays. Focus is always visible.

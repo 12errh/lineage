@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useDragControls, type PanInfo } from "motion/react";
 import { ChevronDown, FileSearch, ListFilter, Search, Sparkles, X } from "lucide-react";
 import { useApp, NO_FILTERS } from "../store";
@@ -86,7 +86,7 @@ function Sheet({ onClose, children }: { onClose: () => void; children: React.Rea
 }
 
 export default function History() {
-  const { filters, sha, commits, authors, graph } = useApp();
+  const { filters, sha, commits, authors, graph, total } = useApp();
   const [first, setFirst] = useState(false);
   const [sheet, setSheet] = useState(false);
   const wide = useMedia("(min-width: 1024px)");
@@ -99,15 +99,7 @@ export default function History() {
     return () => clearTimeout(t);
   }, [graph]);
 
-  const list = useMemo(() => {
-    const q = filters.q.toLowerCase().trim();
-    return commits.filter((c) =>
-      (!filters.branch || c.branch === filters.branch) &&
-      (!filters.author || c.author === filters.author) &&
-      (!filters.path || c.files.some((f) => f.path.toLowerCase().includes(filters.path.toLowerCase()))) &&
-      (filters.range === "all" || c.daysAgo <= Number(filters.range)) &&
-      (!q || `${c.message} ${c.sha} ${(authors[c.author]?.name ?? c.author)} ${c.files.map((f) => f.path).join(" ")}`.toLowerCase().includes(q)));
-  }, [filters, commits, authors]);
+  const list = commits;
 
   useEffect(() => { if (!wide) setSheet(true); }, [sha]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!wide) setSheet(false); }, [wide]);
@@ -115,7 +107,7 @@ export default function History() {
   return (
     <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_470px]">
       <section className="flex min-h-0 flex-col" aria-label="Commit history">
-        <FilterBar shown={list.length} total={commits.length} />
+        <FilterBar shown={list.length} total={total} />
         <div className="min-h-0 flex-1 overflow-y-auto"><CommitList commits={list} loading={loading} firstPaint={first} /></div>
       </section>
       {wide ? (

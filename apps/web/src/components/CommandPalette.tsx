@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Boxes, CornerDownLeft, FileCode2, GitCommitHorizontal, Lightbulb, MessageCircle, Moon, Search, Settings2, Sparkles, User, GitGraph } from "lucide-react";
+import { Boxes, CornerDownLeft, GitCommitHorizontal, Lightbulb, MessageCircle, Moon, Search, Settings2, Sparkles, User, GitGraph } from "lucide-react";
 import { useApp } from "../store";
-import { AUTHORS, COMMITS, MODULES } from "../lib/data";
-import { searchCommits } from "../lib/ai";
+import { AUTHORS, MODULES } from "../lib/data";
+import { searchCommits as searchApi } from "../lib/api";
+import type { SearchHit } from "@raswar/shared";
 import { Kbd, SPRING_FAST } from "./ui";
 import { cn } from "../utils/cn";
 
@@ -14,8 +15,23 @@ export default function CommandPalette() {
   const { palette, setPalette } = app;
   const [q, setQ] = useState("");
   const [idx, setIdx] = useState(0);
+  const [hits, setHits] = useState<SearchHit[]>([]);
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (palette) { setQ(""); setIdx(0); } }, [palette]);
+  useEffect(() => { if (palette) { setQ(""); setIdx(0); setHits([]); } }, [palette]);
+
+  useEffect(() => {
+    if (!palette) return;
+    const query = q.trim();
+    const repoId = app.repo?.id;
+    if (!query || !repoId) { setHits([]); return; }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void searchApi(repoId, query, controller.signal)
+        .then((response) => { if (!controller.signal.aborted) setHits(response.results); })
+        .catch(() => { if (!controller.signal.aborted) setHits([]); });
+    }, 120);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [q, palette, app.repo?.id]);
 
   const items = useMemo<Item[]>(() => {
     const close = () => setPalette(false);
@@ -30,15 +46,13 @@ export default function CommandPalette() {
       { id: "a-s", group: "Actions", label: "AI settings", icon: Settings2, run: go(() => app.setSettings(true)) },
       { id: "a-t", group: "Actions", label: "Toggle theme", icon: Moon, run: go(app.toggleTheme) },
     ].filter((a) => !ql || a.label.toLowerCase().includes(ql));
-    if (!ql) return [...COMMITS.slice(0, 4).map((c): Item => ({ id: c.sha, group: "Recent commits", label: c.message, hint: c.sha, icon: GitCommitHorizontal, run: go(() => app.selectCommit(c.sha)) })), ...actions];
+    if (!ql) return [...app.commits.slice(0, 4).map((c): Item => ({ id: c.sha, group: "Recent commits", label: c.message, hint: c.sha.slice(0, 7), icon: GitCommitHorizontal, run: go(() => app.selectCommit(c.sha)) })), ...actions];
 
-    const commits = searchCommits(q, 5).map(({ c }): Item => ({ id: c.sha, group: "Commits", label: c.message, hint: c.sha, icon: GitCommitHorizontal, run: go(() => app.selectCommit(c.sha)) }));
-    const paths = [...new Set(COMMITS.flatMap((c) => c.files.map((f) => f.path)))].filter((p) => p.toLowerCase().includes(ql)).slice(0, 4);
-    const files = paths.map((p): Item => ({ id: p, group: "Files", label: p, icon: FileCode2, run: go(() => app.selectCommit(COMMITS.find((c) => c.files.some((f) => f.path === p))!.sha, p)) }));
-    const mods = MODULES.filter((m) => m.label.includes(ql)).map((m): Item => ({ id: "m-" + m.id, group: "Modules", label: m.label, hint: m.path, icon: Boxes, run: go(() => { app.setView("modules"); app.selectModule(m.id); }) }));
+    const commits = hits.map((hit): Item => ({ id: hit.sha, group: "Commits", label: hit.subject, hint: hit.sha.slice(0, 7), icon: GitCommitHorizontal, run: go(() => app.selectCommit(hit.sha)) }));
+    const mods = MODULES.filter((m) => m.label.toLowerCase().includes(ql)).map((m): Item => ({ id: "m-" + m.id, group: "Modules", label: m.label, hint: m.path, icon: Boxes, run: go(() => { app.setView("modules"); app.selectModule(m.id); }) }));
     const authors = Object.entries(AUTHORS).filter(([, a]) => a.name.toLowerCase().includes(ql)).map(([k, a]): Item => ({ id: "u-" + k, group: "Authors", label: `Commits by ${a.name}`, icon: User, run: go(() => { app.resetFilters(); app.setFilters({ author: k }); app.setView("history"); }) }));
-    return [...commits, ...files, ...mods, ...authors, ...actions];
-  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+    return [...commits, ...mods, ...authors, ...actions];
+  }, [q, hits]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { setIdx(0); }, [q]);
   useEffect(() => { list.current?.querySelector(`[data-i="${idx}"]`)?.scrollIntoView({ block: "nearest" }); }, [idx]);
@@ -81,7 +95,7 @@ export default function CommandPalette() {
                 );
               })}
             </div>
-            <div className="flex items-center gap-4 border-t-[0.5px] border-line px-4 py-2 text-[12px] text-ink-3"><span className="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd>navigate</span><span className="flex items-center gap-1"><Kbd>↵</Kbd>open</span><span className="ml-auto">Indexed with MiniSearch · {COMMITS.length} commits</span></div>
+            <div className="flex items-center gap-4 border-t-[0.5px] border-line px-4 py-2 text-[12px] text-ink-3"><span className="flex items-center gap-1"><Kbd>↑</Kbd><Kbd>↓</Kbd>navigate</span><span className="flex items-center gap-1"><Kbd>↵</Kbd>open</span><span className="ml-auto">Indexed with MiniSearch · {app.total || app.commits.length} commits</span></div>
           </motion.div>
         </motion.div>
       )}

@@ -18,6 +18,7 @@ interface Ctx {
   repo: RepoSummary | null;
   enterWorkspace: (repo: RepoSummary) => void;
   commits: Commit[];
+  total: number;
   bySha: Record<string, Commit>;
   branches: string[];
   authors: typeof AUTHORS;
@@ -41,6 +42,19 @@ interface Ctx {
   settings: boolean; setSettings: (b: boolean) => void;
   toast: string | null; flash: (m: string) => void;
 }
+function filterParams(filters: Filters): Record<string, string> {
+  const params: Record<string, string> = {};
+  if (filters.q.trim()) params.q = filters.q.trim();
+  if (filters.branch) params.branch = filters.branch;
+  if (filters.author) params.author = AUTHORS[filters.author]?.name ?? filters.author;
+  if (filters.path.trim()) params.path = filters.path.trim();
+  if (filters.range !== "all") {
+    const days = Number(filters.range);
+    params.since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+  }
+  return params;
+}
+
 const C = createContext<Ctx>(null!);
 export const useApp = () => useContext(C);
 
@@ -48,8 +62,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [stage, setStage] = useState<Ctx["stage"]>("landing");
   const [repo, setRepo] = useState<RepoSummary | null>(null);
   const [commits, setCommits] = useState<Commit[]>(COMMITS);
+  const [total, setTotal] = useState(COMMITS.length);
   const [bySha, setBySha] = useState<Record<string, Commit>>(BY_SHA);
   const [branches, setBranches] = useState<string[]>(BRANCHES);
+  const [authors, setAuthors] = useState<Ctx["authors"]>(AUTHORS);
   const [graph, setGraph] = useState<GraphState>("idle");
   const [graphError, setGraphError] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, LoadState<CommitDetail>>>({});
@@ -69,6 +85,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState(false);
   const [llm, setL] = useState<LLM>({ baseUrl: "https://api.groq.com/openai/v1", model: "", provider: "groq", status: "none" });
   const [toast, setToast] = useState<string | null>(null);
+  const initialized = useRef(false);
+  const shaRef = useRef("");
+  shaRef.current = sha;
 
   useEffect(() => {
     // Workspace honours the system theme; landing is always dark.
@@ -126,27 +145,53 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setPatches({});
     detailInflight.current.clear();
     patchInflight.current.clear();
-    void (async () => {
-      try {
-        const response = await getCommits(next.id);
-        const adapted = adaptCommits(response);
-        setCommits(adapted.commits);
-        setBySha(adapted.bySha);
-        setBranches(adapted.branches);
-        setF(NO_FILTERS);
-        setSha(response.headSha);
-        setFile(null);
-        setGraph("ready");
-      } catch (error) {
-        setGraph("error");
-        setGraphError(error instanceof Error ? error.message : "graph unavailable");
-        flash("Could not load the commit graph");
-      }
-    })();
-  }, [flash]);
+    setF(NO_FILTERS);
+    setSha("");
+    setFile(null);
+    setTotal(0);
+    initialized.current = false;
+  }, []);
+
+  useEffect(() => {
+    if (!repo || stage !== "workspace") return;
+    const controller = new AbortController();
+    const params = filterParams(filters);
+    const delay = filters.q.trim() ? 220 : 0;
+    const timer = window.setTimeout(() => {
+      setGraph("loading");
+      void getCommits(repo.id, params, controller.signal)
+        .then((response) => {
+          if (controller.signal.aborted) return;
+          const mergeAuthors = initialized.current;
+          const adapted = adaptCommits(response, Date.now(), { mergeAuthors });
+          setCommits(adapted.commits);
+          setBySha(adapted.bySha);
+          setBranches(adapted.branches);
+          setAuthors({ ...AUTHORS });
+          setTotal(response.total);
+          if (!initialized.current) {
+            setSha(response.headSha);
+            initialized.current = true;
+          } else if (!adapted.bySha[shaRef.current] && adapted.commits[0]) {
+            setSha(adapted.commits[0].sha);
+          }
+          setGraph("ready");
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          setGraph("error");
+          setGraphError(error instanceof Error ? error.message : "graph unavailable");
+          flash("Could not load the commit graph");
+        });
+    }, delay);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [repo, stage, filters, flash]);
 
   const value = useMemo<Ctx>(() => ({
-    stage, setStage, repo, enterWorkspace, commits, bySha, branches, authors: AUTHORS, graph, graphError,
+    stage, setStage, repo, enterWorkspace, commits, total, bySha, branches, authors, graph, graphError,
     view, setView, sha, selectCommit, file, setFile, mod, selectModule: setMod,
     details, patches, loadDetail, loadPatch,
     filters, setFilters: (f) => setF((p) => ({ ...p, ...f })), resetFilters: () => setF(NO_FILTERS),
@@ -154,7 +199,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     palette, setPalette, range, setRange, chat, setChat, scope,
     setScopeKind: (k) => setScopeKind(k === "module" && !mod ? "global" : k),
     llm, setLlm: (l) => setL((p) => ({ ...p, ...l })), settings, setSettings, toast, flash,
-  }), [stage, repo, enterWorkspace, commits, bySha, branches, graph, graphError, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [stage, repo, enterWorkspace, commits, total, bySha, branches, authors, graph, graphError, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <C.Provider value={value}>{children}</C.Provider>;
 }

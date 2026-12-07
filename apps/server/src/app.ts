@@ -3,6 +3,7 @@ import { AppError, errorBody } from './errors'
 import { healthRoutes } from './routes/health'
 import { repoRoutes } from './routes/repos'
 import { commitRoutes } from './routes/commits'
+import { searchRoutes } from './routes/search'
 import { RepoStore } from './repos/store'
 
 export async function buildApp(options: FastifyServerOptions = {}): Promise<FastifyInstance> {
@@ -17,5 +18,6 @@ export async function buildApp(options: FastifyServerOptions = {}): Promise<Fast
   await app.register(healthRoutes)
   await app.register(repoRoutes, { store })
   await app.register(commitRoutes, { store })
+  await app.register(searchRoutes, { store })
   return app
 }

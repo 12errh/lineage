@@ -170,7 +170,11 @@ function Explain({ c }: { c: Commit }) {
 export function Inspector() {
   const { sha, selectCommit, file, setFile, bySha, details, loadDetail } = useApp();
   const c = bySha[sha];
+  const [tab, setTab] = useState<"explain" | "files">("explain");
+  const { copied, copy } = useCopy();
   useEffect(() => { if (c) loadDetail(sha); }, [sha]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (file) setTab("files"); }, [file, sha]);
+  useEffect(() => { if (!file) setTab("explain"); }, [sha]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!c) return <div className="p-5 text-[13px] text-ink-3">This commit is not on the loaded graph.</div>;
   const state = details[sha];
   const files: FileChange[] = state?.status === "ready"
@@ -178,11 +182,7 @@ export function Inspector() {
     : [];
   const fileCount = state?.status === "ready" ? files.length : (c.stats?.files ?? 0);
   const enriched = state?.status === "ready" ? { ...c, files } : c;
-  const [tab, setTab] = useState<"explain" | "files">("explain");
-  const { copied, copy } = useCopy();
   const s = stats(c);
-  useEffect(() => { if (file) setTab("files"); }, [file, sha]);
-  useEffect(() => { if (!file) setTab("explain"); }, [sha]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <aside className="flex h-full min-h-0 flex-col" aria-label="Commit inspector">

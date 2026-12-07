@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CommitDetail, CommitsResponse, FileDiff } from '@raswar/shared'
+import type { CommitDetail, CommitsResponse, FileDiff, SearchResponse } from '@raswar/shared'
 import App from '../src/App'
 
 type Listener = (event: MessageEvent<string>) => void
@@ -77,6 +77,17 @@ const DETAIL: CommitDetail = {
   files: [{ path: 'src/core.ts', additions: 12, deletions: 3, status: 'M' }],
 }
 
+const PARENT_DETAIL: CommitDetail = {
+  sha: PARENT,
+  subject: 'feat: real commit',
+  body: '',
+  author: { name: 'Grace Hopper', email: 'grace@example.com' },
+  date: '2026-12-01T10:00:00Z',
+  parents: [],
+  isMerge: false,
+  files: [{ path: 'src/core.ts', additions: 12, deletions: 3, status: 'M' }],
+}
+
 const DIFF: FileDiff = {
   sha: HEAD,
   path: 'src/core.ts',
@@ -98,7 +109,24 @@ function stubFetch(): void {
     }
     if (url === '/api/repos/repo-1') return jsonResponse(SNAPSHOT)
     if (url === '/api/repos/repo-1/commits') return jsonResponse(GRAPH)
+    if (url.startsWith('/api/repos/repo-1/commits?')) {
+      const params = new URL(url, 'http://test').searchParams
+      if (params.get('q') === 'real') {
+        return jsonResponse({ ...GRAPH, total: 1, shown: 1, laneCount: 1, headSha: PARENT, rows: [GRAPH.rows[1]!], edges: [] })
+      }
+      return jsonResponse(GRAPH)
+    }
+    if (url.startsWith('/api/repos/repo-1/search?')) {
+      const query = new URL(url, 'http://test').searchParams.get('q') ?? ''
+      const body: SearchResponse = {
+        repoId: 'repo-1',
+        query,
+        results: [{ sha: PARENT, subject: 'feat: real commit', author: 'Grace Hopper', date: '2026-12-01T10:00:00Z', isMerge: false, score: 4 }],
+      }
+      return jsonResponse(body)
+    }
     if (url === `/api/repos/repo-1/commits/${HEAD}`) return jsonResponse(DETAIL)
+    if (url === `/api/repos/repo-1/commits/${PARENT}`) return jsonResponse(PARENT_DETAIL)
     if (url === `/api/repos/repo-1/commits/${HEAD}/diff?path=src%2Fcore.ts`) return jsonResponse(DIFF)
     return jsonResponse({ error: { code: 'NOT_FOUND', message: 'missing', hint: '' } }, 404)
   }))
@@ -166,6 +194,27 @@ describe('repository intake', () => {
     fireEvent.click(await screen.findByText('core.ts'))
     expect(await screen.findByText('const next = 1;')).toBeTruthy()
     expect(screen.getByText('const before = 0;')).toBeTruthy()
+  })
+
+  it('filters commits through the API and selects a palette search hit', async () => {
+    render(<App />)
+    await analyze()
+    fireEvent.click(await screen.findByRole('button', { name: /Open workspace/ }))
+    expect((await screen.findAllByText("Merge branch 'feat/x'")).length).toBeGreaterThan(0)
+
+    fireEvent.change(screen.getByLabelText('Search commits'), { target: { value: 'real' } })
+    await waitFor(() => expect(screen.queryByText("Merge branch 'feat/x'")).toBeNull())
+    expect(screen.getAllByText('feat: real commit').length).toBeGreaterThan(0)
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/commits?q=real'), expect.anything())
+
+    fireEvent.keyDown(window, { key: 'k', metaKey: true })
+    const dialog = await screen.findByRole('dialog', { name: 'Command palette' })
+    fireEvent.change(within(dialog).getByLabelText('Search'), { target: { value: 'real' } })
+    const option = await within(dialog).findByRole('option', { name: /feat: real commit/ })
+    fireEvent.click(option)
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/search?q=real'), expect.anything()))
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).includes(`/api/repos/repo-1/commits/${PARENT}`))).toBe(true))
   })
 
   it('rejects a non-GitHub URL without calling the API', () => {

@@ -1,6 +1,6 @@
 import type { CommitsResponse } from '@raswar/shared'
 import type { RepoSnapshot } from './api'
-import { adoptAuthors, type Commit } from './data'
+import { AUTHORS, adoptAuthors, type Commit } from './data'
 
 const HUES = ['#00818f', '#1656c6', '#c616bd', '#b8860b', '#2f7d32', '#8a4b2a', '#a03c78', '#3a7d7c']
 
@@ -28,7 +28,7 @@ export interface AdaptedGraph {
  * Branch names come from tip reachability so the branch filter is honest;
  * file-level data arrives with the diff slice.
  */
-export function adaptCommits(response: CommitsResponse, now = Date.now()): AdaptedGraph {
+export function adaptCommits(response: CommitsResponse, now = Date.now(), { mergeAuthors = false }: { mergeAuthors?: boolean } = {}): AdaptedGraph {
   const bySha = new Map(response.rows.map((row) => [row.sha, row]))
   const branchOf = new Map<string, string>()
   const localRefs = response.refs.filter((ref) => !ref.isRemote)
@@ -63,7 +63,8 @@ export function adaptCommits(response: CommitsResponse, now = Date.now()): Adapt
     }
   })
 
-  adoptAuthors(authors)
+  if (mergeAuthors) Object.assign(AUTHORS, authors)
+  else adoptAuthors(authors)
   const branches = [response.defaultBranch, ...ordered.map((ref) => ref.name).filter((name) => name !== response.defaultBranch)]
   const byRecord = Object.fromEntries(commits.map((commit) => [commit.sha, commit]))
   return { commits, bySha: byRecord, branches, authors }

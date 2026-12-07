@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { buildFacts, countDefaultBranch, type Facts } from '../core/gitFacts'
+import { buildSearchIndex, type SearchIndex } from '../core/search'
 import { mkdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { AppError } from '../errors'
@@ -7,6 +8,7 @@ import { config } from '../config'
 import { execGit } from '../util/exec'
 import { cloneRepo, directorySize, type PhaseEvent } from './clone'
 import type { ParsedRepo } from './url'
+import type { SearchHit } from '@raswar/shared'
 
 export interface RepoSnapshot {
   id: string
@@ -44,6 +46,7 @@ function publicSnapshot(entry: Entry): RepoSnapshot {
 export class RepoStore {
   readonly #entries = new Map<string, Entry>()
   readonly #listeners = new Map<string, Set<RepoListener>>()
+  readonly #indexes = new Map<string, SearchIndex>()
 
   repoDir(id: string): string {
     return join(config().cacheDir, 'repos', id)
@@ -84,6 +87,28 @@ export class RepoStore {
     const entry = this.#entries.get(repoId)
     if (!entry || entry.status !== 'ready') return undefined
     return buildFacts({ dir: entry.dir, url: entry.url, owner: entry.owner, name: entry.name })
+  }
+
+  async search(repoId: string, query: string, limit: number): Promise<SearchHit[] | undefined> {
+    const entry = this.#entries.get(repoId)
+    if (!entry || entry.status !== 'ready') return undefined
+
+    let index = this.#indexes.get(repoId)
+    if (!index) {
+      const facts = await this.facts(repoId)
+      if (!facts) return undefined
+      index = buildSearchIndex(facts)
+      this.#indexes.set(repoId, index)
+    }
+
+    return index.search(query, { prefix: true, fuzzy: 0.2, combineWith: 'AND' }).slice(0, limit).map((result) => ({
+      sha: String(result.id),
+      subject: String(result.subject),
+      author: String(result.author).replace(/\s+\S+@\S+$/, ''),
+      date: String(result.date),
+      isMerge: Boolean(result.isMerge),
+      score: result.score,
+    }))
   }
 
   get(repoId: string): RepoSnapshot | undefined {
@@ -158,6 +183,7 @@ export class RepoStore {
     }
 
     update({ status: 'cloning', phase: 'cloning', percent: 0 }, { type: 'phase', phase: 'cloning', percent: 0 })
+    this.#indexes.delete(repoId)
 
     const onPhase = (event: PhaseEvent): void => {
       update(

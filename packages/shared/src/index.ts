@@ -70,3 +70,18 @@ export interface CommitsResponse {
   defaultBranch: string
   headSha: string
 }
+
+export interface SearchHit {
+  sha: string
+  subject: string
+  author: string
+  date: string
+  isMerge: boolean
+  score: number
+}
+
+export interface SearchResponse {
+  repoId: string
+  query: string
+  results: SearchHit[]
+}

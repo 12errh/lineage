@@ -105,7 +105,7 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 | GET | `/api/repos/:id/commits/:sha/diff` | `?path=` → patch (max 400 lines, `truncated: true`) |
 | GET | `/api/repos/:id/modules` | graph + externals |
 | GET | `/api/repos/:id/modules/:moduleId` | module + blast radius + purpose |
-| GET | `/api/repos/:id/search` | `?q=` → commits, files, modules (ranked) |
+| GET | `/api/repos/:id/search` | `?q=&limit=` → ranked commits (subject > author > paths); limit ≤ 50 |
 | POST | `/api/repos/:id/explain/commit` | `{sha}` → SSE tokens → final `{text, citations, mode}` |
 | POST | `/api/repos/:id/explain/range` | `{from,to}` → SSE progress → summary |
 | POST | `/api/repos/:id/chat` | `{question, scope}` → `{answer, citations, insufficient}` |
@@ -166,10 +166,12 @@ rank by (direct dependents desc, weight desc, churn desc)
 
 ### 5. Retrieval before generation
 
+`/commits` filters apply to the whole history before pagination: `branch` keeps ancestors of the ref tip; `author` matches name or email exactly; `since`/`until` are inclusive `YYYY-MM-DD`; `path` matches touched files (including deletions); `q` is a case-insensitive substring over subject, author name/email, SHA and touched paths. `total` is the filtered count, and lanes are recomputed on the returned order so a filtered graph compacts instead of dangling. The UI debounces `q` by 220 ms and moves the selection to the first row when the selected commit falls out of the filter.
+
 The chatbot never asks the model to remember the repository.
 
 1. **Scoped** (commit/range/module selected): the exact facts of that scope are inlined — small, complete, no retrieval error.
-2. **Global:** MiniSearch over `subject + body + changed file paths` (BM25-ish, fuzzy 0.2, prefix) plus `git log -S<term>` pickaxe for code identifiers. Take the top 8 commits, ~180 tokens of facts each.
+2. **Global:** MiniSearch over `subject + author + touched paths` (boost subject, fuzzy 0.2, prefix, AND), built when facts are read; take the top 8 commits, ~180 tokens of facts each. Pickaxe retrieval arrives with slice 10.
 3. If nothing scores above threshold → `insufficient: true` without calling the model. Refusal is cheaper and correct.
 
 ### 6. Citation verification (the correctness guard)

@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify'
 import type { CommitDetail, CommitsResponse, FileDiff } from '@raswar/shared'
 import { AppError, errorBody } from '../errors'
 import { commitPatch } from '../core/diff'
+import type { Facts } from '../core/gitFacts'
 import { layoutLanes } from '../core/lanes'
 import type { RepoStore } from '../repos/store'
 
@@ -11,6 +12,12 @@ interface RepoParams {
 
 interface CommitsQuery {
   limit?: string
+  q?: string
+  branch?: string
+  author?: string
+  path?: string
+  since?: string
+  until?: string
 }
 
 interface CommitParams {
@@ -29,6 +36,60 @@ function reject(reply: FastifyReply, error: AppError): FastifyReply {
   return reply.code(error.status).send(errorBody(error))
 }
 
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+function readDay(value: string, name: string): string {
+  if (!DAY.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) {
+    throw new AppError('BAD_REQUEST', `${name} must be a YYYY-MM-DD date`)
+  }
+  return value
+}
+
+function filterOrder(facts: Facts, query: CommitsQuery): string[] {
+  const bySha = new Map(facts.commits.map((commit) => [commit.sha, commit]))
+
+  let reachable: Set<string> | undefined
+  if (query.branch) {
+    reachable = new Set()
+    const ref = facts.branches.find((branch) => branch.name === query.branch)
+    if (ref) {
+      const stack = [ref.tipSha]
+      while (stack.length > 0) {
+        const sha = stack.pop()
+        if (!sha || reachable.has(sha)) continue
+        const commit = bySha.get(sha)
+        if (!commit) continue
+        reachable.add(sha)
+        stack.push(...commit.parents)
+      }
+    }
+  }
+
+  const text = query.q?.trim().toLowerCase()
+  const author = query.author?.trim().toLowerCase()
+  const path = query.path?.trim().toLowerCase()
+  const since = query.since ? readDay(query.since, 'since') : undefined
+  const until = query.until ? readDay(query.until, 'until') : undefined
+
+  return facts.order.filter((sha) => {
+    const commit = bySha.get(sha)
+    if (!commit) return false
+    if (reachable && !reachable.has(sha)) return false
+    if (author && commit.author.name.toLowerCase() !== author && commit.author.email.toLowerCase() !== author) return false
+    if (path && !commit.files.some((file) => file.path.toLowerCase().includes(path))) return false
+    const day = commit.date.slice(0, 10)
+    if (since && day < since) return false
+    if (until && day > until) return false
+    if (text) {
+      const haystack = [commit.subject, commit.author.name, commit.author.email, sha, ...commit.files.map((file) => file.path)]
+        .join('\n')
+        .toLowerCase()
+      if (!haystack.includes(text)) return false
+    }
+    return true
+  })
+}
+
 export async function commitRoutes(app: FastifyInstance, options: { store: RepoStore }): Promise<void> {
   const { store } = options
 
@@ -43,15 +104,16 @@ export async function commitRoutes(app: FastifyInstance, options: { store: RepoS
     const facts = await store.facts(request.params.id)
     if (!facts) return reject(reply, new AppError('NOT_READY'))
 
-    const order = facts.order.slice(0, limit)
+    const filtered = filterOrder(facts, request.query)
+    const order = filtered.slice(0, limit)
     const layout = layoutLanes({ commits: facts.commits, order })
     const bySha = new Map(facts.commits.map((commit) => [commit.sha, commit]))
 
     const response: CommitsResponse = {
       repoId: request.params.id,
-      total: facts.commits.length,
+      total: filtered.length,
       shown: layout.rows.length,
-      truncated: layout.rows.length < facts.commits.length,
+      truncated: layout.rows.length < filtered.length,
       laneCount: layout.laneCount,
       defaultBranch: facts.repo.defaultBranch,
       headSha: facts.repo.headSha,

@@ -45,7 +45,8 @@ Slices 0–10 are the **shippable core**. 11–13 are required by the spec. 14 i
 - [x] Slice 3 — Lane math (8 table tests; 10.4k-commit history lays out in 47 ms)
 - [x] Slice 4 — Commit graph (API equals facts+lanes; 128 dots and merges rendered on zen-proxy; click + keyboard select fills the inspector)
 - [x] Slice 5 — Inspector and diffs (real file lists from first-parent diffs; lazy patches truncated at 400 lines; 8 server tests + flow test; merge `a96c00b` shows 2 files, +236 −0)
-- [x] UI migration — Lineage design prototype installed in `apps/web`; intake, graph and inspector wired to slices 1–4 with no visual change; later slices remain mock (policy in `docs/UI.md`)
+- [x] UI migration — Lineage design prototype installed in `apps/web`; intake, graph, inspector, filters and palette wired through slice 6 with no visual change; modules, insights, chat and settings remain mock (policy in `docs/UI.md`)
+- [x] Slice 6 — Filter + search (branch reachability, author/date/path/message filters, lanes recomputed on the filtered set; MiniSearch over subject/author/paths; 7 server tests + web flow test; browser: 128 → 38 of 38)
 
 ---
 
