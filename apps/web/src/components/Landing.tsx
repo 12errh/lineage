@@ -1,10 +1,17 @@
-import { motion } from "motion/react";
+import { lazy, Suspense } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { ArrowRight, Boxes, GitCommitHorizontal, MessageSquareQuote, ShieldCheck, Search, ArrowUpRight } from "lucide-react";
 import { useApp } from "../store";
 import shot from "../../assets/shot.png";
 import { IntakePanel, SAMPLES, useIntake } from "./Intake";
 import { Logo, SPRING } from "./ui";
 import { cn } from "../utils/cn";
+
+const WaveGridBackground = lazy(() => import("./WaveGridBackground"));
+// A coarser grid keeps the fill rate sane on phones while still reading as waves.
+const GRID_SIZE = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 768px)").matches ? 24 : 34;
+// jsdom and WebGL-less browsers keep the static gradient; never pay to load three there.
+const CAN_RENDER_WAVE_GRID = typeof window !== "undefined" && typeof window.WebGLRenderingContext !== "undefined";
 
 const rise = (i: number) => ({
   initial: { opacity: 0, y: 18, filter: "blur(8px)" },
@@ -35,11 +42,30 @@ const FEATURES = [
 export default function Landing() {
   const { enterWorkspace, llm, runtime } = useApp();
   const intake = useIntake();
+  const reduceMotion = useReducedMotion();
   const open = () => { if (intake.repo) enterWorkspace(intake.repo); };
 
   return (
     <div className="hero-bg grain relative min-h-screen overflow-x-hidden text-white">
-      <div className="hero-grid" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[760px] overflow-hidden [mask-image:linear-gradient(to_bottom,#000_0%,#000_58%,transparent_100%)]">
+        {!reduceMotion && CAN_RENDER_WAVE_GRID && (
+          <Suspense fallback={null}>
+            <WaveGridBackground
+              gridSize={GRID_SIZE}
+              colorBase="#13272a"
+              background="#0b1213"
+              colorHigh="#7fd0d9"
+              waveAmplitude={0.5}
+              waveSpeed={5.5}
+              waveFrequency={1.15}
+              waveWidth={3.2}
+              waveMaxHeight={0.55}
+              waveJitter={0.16}
+              className="opacity-80"
+            />
+          </Suspense>
+        )}
+      </div>
 
       <nav className="relative z-10 mx-auto flex h-16 max-w-[1200px] items-center justify-between px-6">
         <div className="flex items-center gap-2.5"><Logo size={18} /><span className="text-[16px] font-semibold tracking-[-0.02em]">Lineage</span></div>
