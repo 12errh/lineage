@@ -15,7 +15,7 @@ export function CiteChip({ type, v, verified = true, label }: { type: "sha" | "f
       if (target) selectCommit(target.sha, v);
     }
   };
-  const text = label ?? (type === "file" ? v.split("/").slice(-2).join("/") : v);
+  const text = label ?? (type === "file" ? v.split("/").slice(-2).join("/") : type === "sha" ? v.slice(0, 7) : v);
   return (
     <button
       onClick={go}

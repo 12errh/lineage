@@ -8,6 +8,7 @@ import { moduleRoutes } from './routes/modules'
 import { settingsRoutes } from './routes/settings'
 import { explainRoutes } from './routes/explain'
 import { rangeRoutes } from './routes/range'
+import { chatRoutes } from './routes/chat'
 import { RepoStore } from './repos/store'
 
 export async function buildApp(options: FastifyServerOptions = {}): Promise<FastifyInstance> {
@@ -27,5 +28,6 @@ export async function buildApp(options: FastifyServerOptions = {}): Promise<Fast
   await app.register(settingsRoutes)
   await app.register(explainRoutes, { store })
   await app.register(rangeRoutes, { store })
+  await app.register(chatRoutes, { store })
   return app
 }

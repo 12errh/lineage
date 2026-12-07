@@ -197,3 +197,19 @@ export interface RangeSummaryResult {
   confidence: 'high' | 'low'
   cached: boolean
 }
+
+export type ChatScope = { kind: 'global' } | { kind: 'commit'; sha: string } | { kind: 'module'; id: string }
+
+export interface ChatCitation {
+  sha: string
+  files: string[]
+}
+
+export interface ChatResponse {
+  answer: string
+  citations: ChatCitation[]
+  insufficient: boolean
+  reason?: string
+  mode: 'ai' | 'heuristic' | 'insufficient'
+  searched: number
+}

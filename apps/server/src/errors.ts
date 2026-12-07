@@ -10,6 +10,7 @@ export type ErrorCode =
   | 'BAD_REQUEST'
   | 'NOT_READY'
   | 'COMMIT_NOT_FOUND'
+  | 'MODULE_NOT_FOUND'
   | 'FILE_NOT_FOUND'
   | 'RANGE_INVALID'
   | 'RANGE_EMPTY'
@@ -82,6 +83,11 @@ const TAXONOMY: Record<ErrorCode, ErrorSpec> = {
     status: 404,
     message: 'That file is not part of this commit.',
     hint: 'Pick a file from the commit’s file list.',
+  },
+  MODULE_NOT_FOUND: {
+    status: 404,
+    message: 'That module is not part of this repository graph.',
+    hint: 'Reload the module graph and pick a module from it.',
   },
   RANGE_INVALID: {
     status: 400,

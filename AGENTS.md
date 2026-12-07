@@ -112,7 +112,7 @@ Rules that keep this honest:
 
 ## Current state
 
-Slices 0–4 are green (`npm run verify`, 40 tests). The Lineage design prototype is
-installed under `apps/web`; intake, history graph and commit inspector read the real
-API. Modules, Insights, Chat, Range, Settings and the command palette remain mock
-until their slices land. Next: slice 5 (inspector files and diffs). See `docs/PLAN.md`.
+Slices 0–12 are green (`npm run verify`). The Lineage design prototype is installed
+under `apps/web`; intake, graph, inspector, filters, palette, modules, insights,
+range summaries, settings and scoped chat read the real API. Global chat (slice 13)
+and the polish slice remain. See `docs/PLAN.md`.

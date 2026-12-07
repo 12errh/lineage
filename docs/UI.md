@@ -18,7 +18,9 @@ theme names, never raw hex values.
 | Search + branch/author/date/path filters | **wired**: the filter bar drives `GET /commits` (220 ms debounce on text); lanes are recomputed for the filtered set; the ⌘K palette queries `/api/search` |
 | Modules | **wired** to `GET /api/repos/:id/modules`; module nodes, edges, evidence counts, externals and unsupported languages are real; inspector panel shows kind/LOC/files and real deps; canvas has drag-pan, wheel/button zoom (35–250%), fit and reset |
 | Settings → AI | **wired**: health drives the dot/model label; “from /models” lists the provider’s live models; Save applies `PUT /api/settings/llm` and reports reachability without a restart; key stays memory-only |
-| Insights, Chat, Range summary | **mock** — replaced slice by slice |
+| Insights | **wired** to the module graph: churn ranking, co-change pairs and blast-radius entry points are computed from facts |
+| Range summary | **wired** to `POST /api/repos/:id/explain/range`: picker resolves ancestry, streamed progress, verified citations, AI or heuristic text |
+| Chat | **wired** to `POST /api/repos/:id/chat`: commit and module scopes inline exact evidence, render verified citation chips, and refuse without a model call when the question has no matching evidence; repository scope answers in slice 13 |
 
 ## Layout
 

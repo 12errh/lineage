@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp, Boxes, Check, GitCommitHorizontal, Globe2, Loader2, MessageCircle, ShieldQuestion, Sparkles, X } from "lucide-react";
 import { useApp } from "../store";
-import { answer, SUGGESTIONS, type ChatAnswer, type Scope } from "../lib/ai";
+import { SUGGESTIONS, type ChatAnswer, type Scope } from "../lib/ai";
+import { ask } from "../lib/chat";
 import { Parts, countUnits, sliceParts } from "./Cites";
 import { IconButton, Kbd, SPRING, SPRING_FAST, Tag, useStream } from "./ui";
 import { cn } from "../utils/cn";
@@ -47,9 +48,10 @@ function AiMessage({ a, onTick }: { a: ChatAnswer; onTick: () => void }) {
 }
 
 export default function ChatDock() {
-  const { chat, setChat, scope, setScopeKind, mod, sha, view } = useApp();
+  const { chat, setChat, scope, setScopeKind, mod, sha, view, repo } = useApp();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [val, setVal] = useState("");
+  const [thinking, setThinking] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const id = useRef(0);
@@ -65,12 +67,17 @@ export default function ChatDock() {
     return () => window.removeEventListener("keydown", k);
   }, [chat, setChat]);
 
-  const send = (q = val) => {
+  const send = async (q = val) => {
     const t = q.trim();
-    if (!t) return;
+    if (!t || !repo || thinking) return;
     const s = scope;
-    setMsgs((m) => [...m, { id: ++id.current, role: "user", text: t }, { id: ++id.current, role: "ai", a: answer(t, s), scope: s }]);
+    setMsgs((m) => [...m, { id: ++id.current, role: "user", text: t }]);
     setVal("");
+    setThinking(true);
+    setTimeout(scroll, 30);
+    const a = await ask(t, s, repo.id);
+    setMsgs((m) => [...m, { id: ++id.current, role: "ai", a, scope: s }]);
+    setThinking(false);
     setTimeout(scroll, 30);
   };
   const changeScope = (k: Scope["kind"]) => {
@@ -117,6 +124,12 @@ export default function ChatDock() {
                     <div className="mx-auto mb-3 grid size-10 place-items-center rounded-full bg-brand-soft text-brand"><Sparkles size={17} /></div>
                     <h3 className="text-[15px] font-semibold">Ask with receipts</h3>
                     <p className="mx-auto mt-1 max-w-[340px] text-[13px] leading-[19px] text-ink-3">Answers are grounded in {scope.kind === "global" ? "commit history and the module graph" : scope.kind === "commit" ? `commit ${sha} only` : `files in ${mod} only`}. If the evidence isn't there, I'll say so.</p>
+                  </div>
+                )}
+                {thinking && (
+                  <div className="flex items-center gap-2 text-[13px] text-ink-3" aria-live="polite">
+                    <Loader2 size={13} className="animate-spin text-brand" />
+                    Checking evidence in {scope.kind === "global" ? "the repository" : scope.kind === "commit" ? `commit ${sha?.slice(0, 7)}` : `module ${mod}`}…
                   </div>
                 )}
                 {msgs.map((m) =>
