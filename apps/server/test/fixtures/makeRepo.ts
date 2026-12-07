@@ -163,3 +163,15 @@ export function makeNodeNextRepo(base: string): string {
   git(dir, ['commit', '-m', 'NN: nodenext'], '2024-01-01T00:00:00Z')
   return dir
 }
+
+/** A single-branch history with `count` sequential commits. */
+export function makeLinearRepo(base: string, count = 45): string {
+  const dir = join(base, `linear-repo-${count}`)
+  mkdirSync(dir, { recursive: true })
+  git(dir, ['init', '-b', 'main'])
+  for (let index = 1; index <= count; index += 1) {
+    const date = new Date(Date.UTC(2024, 0, 1 + index)).toISOString()
+    commit(dir, `${index}: step ${index}`, `step-${index}.txt`, `value ${index}\n`, date)
+  }
+  return dir
+}

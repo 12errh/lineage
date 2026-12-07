@@ -11,6 +11,10 @@ export type ErrorCode =
   | 'NOT_READY'
   | 'COMMIT_NOT_FOUND'
   | 'FILE_NOT_FOUND'
+  | 'RANGE_INVALID'
+  | 'RANGE_EMPTY'
+  | 'RANGE_NOT_ANCESTOR'
+  | 'INTERNAL'
 
 interface ErrorSpec {
   status: number
@@ -78,6 +82,26 @@ const TAXONOMY: Record<ErrorCode, ErrorSpec> = {
     status: 404,
     message: 'That file is not part of this commit.',
     hint: 'Pick a file from the commit’s file list.',
+  },
+  RANGE_INVALID: {
+    status: 400,
+    message: 'That range cannot be resolved.',
+    hint: 'Pick two commits or refs that exist in this repository.',
+  },
+  RANGE_EMPTY: {
+    status: 400,
+    message: 'Those two points are the same commit, so the range is empty.',
+    hint: 'Pick an earlier start or a later end.',
+  },
+  RANGE_NOT_ANCESTOR: {
+    status: 400,
+    message: 'The start of the range is not an ancestor of the end.',
+    hint: 'The picker offers reachable commits; pick a start the end descends from.',
+  },
+  INTERNAL: {
+    status: 500,
+    message: 'Something went wrong on the server.',
+    hint: 'Retry once; if it persists, reload the repository.',
   },
 }
 

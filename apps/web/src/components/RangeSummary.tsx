@@ -1,19 +1,25 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, Check, ChevronDown, GitMerge, Loader2, ShieldAlert, Sparkles, X } from "lucide-react";
+import type { RangeSummaryResult } from "@raswar/shared";
 import { useApp } from "../store";
-import { AUTHORS, COMMITS } from "../lib/data";
-import { summarizeRange, type RangeSummary as RS } from "../lib/ai";
+import { ApiError, explainRange, type RangeProgress } from "../lib/api";
 import { Avatar, Button, IconButton, SPRING, SPRING_FAST, Tag, useOutside } from "./ui";
 import { CiteChip } from "./Cites";
 
 function RefSelect({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const { commits, branches } = useApp();
   return (
     <label className="block min-w-0 flex-1">
       <span className="mb-1 block text-[12px] text-ink-3">{label}</span>
       <span className="relative block">
         <select value={value} onChange={(e) => onChange(e.target.value)} className="h-9 w-full appearance-none truncate rounded-control-lg border-[0.5px] border-line-strong bg-surface pr-7 pl-2.5 text-[13px] outline-none focus:border-brand">
-          {COMMITS.map((c) => <option key={c.sha} value={c.sha}>{c.sha} · {c.message}</option>)}
+          <optgroup label="Branches">
+            {branches.map((branch) => <option key={branch} value={branch}>{branch}</option>)}
+          </optgroup>
+          <optgroup label="Commits">
+            {commits.map((c) => <option key={c.sha} value={c.sha}>{c.sha.slice(0, 7)} · {c.message}</option>)}
+          </optgroup>
         </select>
         <ChevronDown size={13} className="pointer-events-none absolute top-3 right-2.5 text-ink-4" />
       </span>
@@ -21,26 +27,76 @@ function RefSelect({ label, value, onChange }: { label: string; value: string; o
   );
 }
 
-export function RangeDialog() {
-  const { range, setRange } = useApp();
-  const [from, setFrom] = useState("c08c6ea");
-  const [to, setTo] = useState(COMMITS[0].sha);
-  const [state, setState] = useState<"idle" | "running" | "done">("idle");
-  const [step, setStep] = useState(0);
-  const [res, setRes] = useState<RS | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  useOutside(ref, () => setRange(false), range);
-  const preview = useMemo(() => summarizeRange(from, to), [from, to]);
-  useEffect(() => { if (!range) { setState("idle"); setRes(null); } }, [range]);
+function progressLabel(progress: RangeProgress): string {
+  switch (progress.stage) {
+    case "facts":
+      return progress.commits ? `Reading ${progress.commits} commits in range` : "Resolving the commits in range";
+    case "chunk":
+      return `Summarizing chunk ${progress.index ?? 1} of ${progress.total ?? 1}`;
+    case "reduce":
+      return "Reducing chunk summaries";
+    case "verify":
+      return "Verifying citations";
+    case "writing":
+      return "Writing summary";
+    default:
+      return progress.stage;
+  }
+}
 
-  const run = () => {
-    setState("running"); setStep(0);
-    const total = preview.chunks + 1;
-    let i = 0;
-    const tick = () => { i++; setStep(i); if (i >= total) { setRes(preview); setState("done"); } else setTimeout(tick, 650); };
-    setTimeout(tick, 650);
+export function RangeDialog() {
+  const { range, setRange, repo, commits, authors } = useApp();
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [state, setState] = useState<"idle" | "running" | "done" | "error">("idle");
+  const [progress, setProgress] = useState<RangeProgress[]>([]);
+  const [res, setRes] = useState<RangeSummaryResult | null>(null);
+  const [error, setError] = useState<{ message: string; hint: string } | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const abort = useRef<AbortController | null>(null);
+  const close = () => { abort.current?.abort(); setRange(false); };
+  useOutside(ref, close, range);
+
+  useEffect(() => {
+    if (!range) {
+      abort.current?.abort();
+      setState("idle");
+      setRes(null);
+      setError(null);
+      setProgress([]);
+      return;
+    }
+    setFrom(commits.at(-1)?.sha ?? "");
+    setTo(commits[0]?.sha ?? "");
+    setState("idle");
+    setRes(null);
+    setError(null);
+    setProgress([]);
+  }, [range]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const run = async () => {
+    if (!repo || !from || !to) return;
+    abort.current?.abort();
+    const controller = new AbortController();
+    abort.current = controller;
+    setState("running");
+    setProgress([]);
+    setRes(null);
+    setError(null);
+    try {
+      const result = await explainRange(repo.id, from, to, (event) => setProgress((prev) => [...prev, event]), controller.signal);
+      if (controller.signal.aborted) return;
+      setRes(result);
+      setState("done");
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      setError({ message: cause instanceof Error ? cause.message : "The summary failed.", hint: cause instanceof ApiError ? cause.hint : "" });
+      setState("error");
+    }
   };
-  const stepsLabel = preview.mode === "map-reduce" ? [...Array.from({ length: preview.chunks }, (_, i) => `Summarizing chunk ${i + 1} of ${preview.chunks}`), "Reducing chunk summaries"] : ["Reading 1 pass of commit metadata and diffs", "Writing summary"];
+
+  const authorKey = (email: string) => Object.entries(authors).find(([, a]) => a.email === email)?.[0] ?? email
+  const busy = state === "running"
 
   return (
     <AnimatePresence>
@@ -50,7 +106,7 @@ export function RangeDialog() {
             style={{ transformOrigin: "top center" }} className="material-thick shadow-pop w-full max-w-[640px] rounded-[18px] border-t border-white/40">
             <div className="flex items-center justify-between px-5 pt-4">
               <div className="flex items-center gap-2"><span className="grid size-7 place-items-center rounded-control-lg bg-brand-soft text-brand"><Sparkles size={14} /></span><h2 className="text-[16px] font-semibold tracking-[-0.01em]">Summarize a range</h2></div>
-              <IconButton label="Close" onClick={() => setRange(false)}><X size={16} /></IconButton>
+              <IconButton label="Close" onClick={close}><X size={16} /></IconButton>
             </div>
             <div className="px-5 pt-4 pb-5">
               <div className="flex items-end gap-2">
@@ -58,35 +114,41 @@ export function RangeDialog() {
                 <span className="grid h-9 place-items-center text-ink-4"><ArrowRight size={14} /></span>
                 <RefSelect label="To (inclusive)" value={to} onChange={setTo} />
               </div>
-              <div className="mt-3 flex items-center justify-between text-[12.5px] text-ink-3">
-                <span><span className="font-mono">{from}..{to}</span> · <strong className="font-semibold text-ink">{preview.commits.length}</strong> commits · {preview.mode === "single-pass" ? "single pass (≤ 40)" : `map-reduce · ${preview.chunks} chunks`}</span>
-                <Button variant="primary" onClick={run} disabled={state === "running" || preview.commits.length === 0}>
-                  {state === "running" ? <><Loader2 size={13} className="animate-spin" />Summarizing</> : state === "done" ? "Run again" : "Summarize"}
+              <div className="mt-3 flex items-center justify-between gap-3 text-[12.5px] text-ink-3">
+                <span className="truncate"><span className="font-mono">{from.slice(0, 7)}..{to.slice(0, 7)}</span> · runs locally on the commits between them</span>
+                <Button variant="primary" onClick={() => void run()} disabled={busy || !from || !to}>
+                  {busy ? <><Loader2 size={13} className="animate-spin" />Summarizing</> : state === "done" ? "Run again" : "Summarize"}
                 </Button>
               </div>
 
-              {state === "idle" && preview.commits.length === 0 && (
-                <div className="mt-4 rounded-control-lg bg-hover px-4 py-6 text-center text-[13px] text-ink-3">No commits in this range. The “from” commit must be an ancestor of “to”.</div>
+              {state === "idle" && (
+                <div className="mt-4 rounded-control-lg bg-hover px-4 py-6 text-center text-[13px] text-ink-3">Pick two revisions. The “from” commit is excluded and must be an ancestor of “to”.</div>
               )}
 
               {state === "running" && (
                 <ol className="mt-4 space-y-2 rounded-control-lg bg-hover px-4 py-3" aria-live="polite">
-                  {stepsLabel.map((t, i) => (
-                    <li key={t} className="flex items-center gap-2.5 text-[13px]" style={{ opacity: i <= step ? 1 : 0.4 }}>
-                      {i < step ? <Check size={13} className="text-ok" strokeWidth={3} /> : i === step ? <Loader2 size={13} className="animate-spin text-brand" /> : <span className="size-1.5 rounded-full bg-line-strong" />}{t}
+                  {progress.map((event, i) => (
+                    <li key={`${event.stage}-${i}`} className="flex items-center gap-2.5 text-[13px]" style={{ opacity: i === progress.length - 1 ? 1 : 0.55 }}>
+                      {i < progress.length - 1 ? <Check size={13} className="text-ok" strokeWidth={3} /> : <Loader2 size={13} className="animate-spin text-brand" />}{progressLabel(event)}
                     </li>
                   ))}
+                  {progress.length === 0 && <li className="flex items-center gap-2.5 text-[13px]"><Loader2 size={13} className="animate-spin text-brand" />Resolving the commits in range</li>}
                 </ol>
+              )}
+
+              {state === "error" && error && (
+                <div role="alert" className="mt-4 flex gap-2.5 rounded-control-lg bg-warn-soft px-3.5 py-3 text-[13px] leading-5"><ShieldAlert size={15} className="mt-0.5 shrink-0 text-warn" /><div><div className="mb-0.5 font-semibold text-warn">Could not summarize</div>{error.message}{error.hint && <div className="mt-0.5 text-ink-3">{error.hint}</div>}</div></div>
               )}
 
               {state === "done" && res && (
                 <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={SPRING} className="mt-4 max-h-[48vh] space-y-5 overflow-y-auto pr-1">
                   <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-                    <Tag tone="brand"><Sparkles size={11} />{res.mode}</Tag>
-                    <Tag>{res.commits.length} commits</Tag><Tag>{res.merges.length} merges</Tag>
-                    <span className="ml-1 flex -space-x-1">{res.authors.map((a) => <span key={a} className="rounded-full ring-2 ring-surface"><Avatar id={a} size={20} /></span>)}</span>
-                    <span className="text-ink-3">{res.authors.map((a) => AUTHORS[a].name.split(" ")[0]).join(", ")}</span>
+                    <Tag tone="brand"><Sparkles size={11} />{res.mode === "single-pass" ? "single pass" : `map-reduce · ${res.chunks} chunks`}</Tag>
+                    <Tag>{res.count} commits</Tag><Tag>{res.merges.length} merges</Tag>
+                    <span className="ml-1 flex -space-x-1">{res.authors.slice(0, 4).map((a) => <span key={a.email} className="rounded-full ring-2 ring-surface"><Avatar id={authorKey(a.email)} size={20} /></span>)}</span>
+                    <span className="text-ink-3">{res.authors.slice(0, 3).map((a) => a.name.split(" ")[0]).join(", ")}</span>
                   </div>
+                  <p className="text-[13px] leading-5 text-ink-2">{res.text}</p>
                   <section>
                     <h3 className="mb-2 text-[11px] font-semibold tracking-[0.05em] text-ink-3 uppercase">Themes</h3>
                     <ul className="space-y-2">
@@ -102,22 +164,24 @@ export function RangeDialog() {
                     <section>
                       <h3 className="mb-2 text-[11px] font-semibold tracking-[0.05em] text-ink-3 uppercase">Merges in range</h3>
                       <ul className="space-y-1.5 text-[13px]">
-                        {res.merges.map((m) => <li key={m.sha} className="flex items-center gap-2"><GitMerge size={13} className="text-info" /><CiteChip type="sha" v={m.sha} /><span className="truncate text-ink-2">{m.message}</span></li>)}
+                        {res.merges.map((m) => <li key={m.sha} className="flex items-center gap-2"><GitMerge size={13} className="text-info" /><CiteChip type="sha" v={m.sha} /><span className="truncate text-ink-2">{m.subject}</span></li>)}
                       </ul>
                     </section>
                   )}
-                  <section>
-                    <h3 className="mb-2 text-[11px] font-semibold tracking-[0.05em] text-ink-3 uppercase">Most-touched files</h3>
-                    <ul className="space-y-1.5">
-                      {res.files.map((f) => (
-                        <li key={f.path} className="flex items-center gap-3 text-[12.5px]">
-                          <span className="min-w-0 flex-1 truncate font-mono">{f.path}</span>
-                          <span className="h-1.5 w-24 overflow-hidden rounded-full bg-hover"><motion.span className="block h-full rounded-full bg-brand" initial={{ width: 0 }} animate={{ width: `${(f.churn / res.files[0].churn) * 100}%` }} transition={SPRING} /></span>
-                          <span className="w-10 text-right font-mono text-[11.5px] text-ink-3 tabular-nums">{f.churn}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
+                  {res.files.length > 0 && (
+                    <section>
+                      <h3 className="mb-2 text-[11px] font-semibold tracking-[0.05em] text-ink-3 uppercase">Most-touched files</h3>
+                      <ul className="space-y-1.5">
+                        {res.files.map((f) => (
+                          <li key={f.path} className="flex items-center gap-3 text-[12.5px]">
+                            <span className="min-w-0 flex-1 truncate font-mono">{f.path}</span>
+                            <span className="h-1.5 w-24 overflow-hidden rounded-full bg-hover"><motion.span className="block h-full rounded-full bg-brand" initial={{ width: 0 }} animate={{ width: `${(f.churn / res.files[0]!.churn) * 100}%` }} transition={SPRING} /></span>
+                            <span className="w-10 text-right font-mono text-[11.5px] text-ink-3 tabular-nums">{f.churn}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
                   <div className="flex gap-2.5 rounded-control-lg bg-warn-soft px-3.5 py-3 text-[13px] leading-5"><ShieldAlert size={15} className="mt-0.5 shrink-0 text-warn" /><div><div className="mb-0.5 text-[11px] font-semibold tracking-[0.04em] text-warn uppercase">Risk</div>{res.risk}</div></div>
                 </motion.div>
               )}

@@ -151,3 +151,49 @@ export interface ModuleGraph {
 export interface ModuleGraphResponse extends ModuleGraph {
   repoId: string
 }
+
+export interface RangeTheme {
+  title: string
+  count: number
+  detail: string
+}
+
+export interface RangeFile {
+  path: string
+  churn: number
+}
+
+export interface RangeAuthor {
+  name: string
+  email: string
+}
+
+export interface RangeMerge {
+  sha: string
+  subject: string
+}
+
+export interface RangeCommitSummary {
+  sha: string
+  subject: string
+  isMerge: boolean
+}
+
+export interface RangeSummaryResult {
+  from: string
+  to: string
+  count: number
+  commits: RangeCommitSummary[]
+  merges: RangeMerge[]
+  authors: RangeAuthor[]
+  themes: RangeTheme[]
+  files: RangeFile[]
+  risk: string
+  text: string
+  citations: Array<{ sha: string; files: string[] }>
+  mode: 'single-pass' | 'map-reduce'
+  chunks: number
+  aiMode: 'ai' | 'heuristic'
+  confidence: 'high' | 'low'
+  cached: boolean
+}
