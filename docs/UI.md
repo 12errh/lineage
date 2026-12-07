@@ -28,11 +28,14 @@ Avatars are real GitHub profile images resolved once per repo through `/avatars`
 
 ## Layout
 
-- Landing is a single dark hero: statement, one URL field, real sample repos,
+- Landing opens on a dark hero: statement, one URL field, real sample repos,
   and the runtime status line. A warm-sand ASCII dither field sits behind it,
   drifting slowly and resolving around the cursor; reduced motion paints one
-  static frame. Screenshot and feature sections are being remade, so they are
-  intentionally absent.
+  static frame.
+- Below it, a specimen sheet states what the clone is measured for — history,
+  structure, evidence — as three ruled instruments. Hover, focus or tap a
+  column to inspect its trail; the sheet dims the others. Specimens are labelled
+  (`expressjs/express` and this repository), never presented as live results.
 - Workspace is a three-zone layout: 420px history column with the graph,
   flexible main canvas, and a 384px sticky inspector.
 - Chrome is light (paper surface, hairline borders); the graph is the only

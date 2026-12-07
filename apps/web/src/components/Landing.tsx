@@ -5,6 +5,7 @@ import { IntakePanel, SAMPLES, useIntake } from "./Intake";
 import { Logo } from "./ui";
 import { cn } from "../utils/cn";
 import { AsciiDitherMedia } from "./AsciiDitherBackground";
+import { LandingReadout } from "./LandingReadout";
 
 // A coarser cell keeps the glyph count (and fill rate) sane on phones.
 const CELL_SIZE = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 768px)").matches ? 22 : 15;
@@ -77,6 +78,8 @@ export default function Landing() {
           git {runtime.git || "—"} ✓ · {llm.status === "reachable" ? `${llm.provider} · ${llm.model} · ready` : llm.status === "checking" ? "checking LLM…" : "LLM not configured · heuristic mode"}
         </motion.div>
       </header>
+
+      <LandingReadout onDemo={() => { intake.setUrl(SAMPLES[0].url); intake.submit(SAMPLES[0].url); }} />
 
       <footer className="landing-footer relative z-10 border-t-[0.5px] border-white/10">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 py-8 text-[13px] text-white/40">
