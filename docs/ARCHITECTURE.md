@@ -60,7 +60,7 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 
 ```jsonc
 {
-  "version": 1,
+  "version": 2,
   "repo": { "url": "...", "owner": "...", "name": "...", "defaultBranch": "main", "headSha": "..." },
   "branches": [{ "name": "main", "tipSha": "...", "isRemote": true }],
   "commits": [{
@@ -75,7 +75,7 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 }
 ```
 
-**Merge commits carry first-parent file stats** (`git log --diff-merges=first-parent`). A plain log leaves a merge's `--numstat` empty; without this, every merge looks like it changed nothing and the graph lies.
+**Authors are canonicalized** by email and by the login embedded in GitHub noreply addresses, so one person never appears twice under a login and a display name. **Merge commits carry first-parent file stats** (`git log --diff-merges=first-parent`). A plain log leaves a merge's `--numstat` empty; without this, every merge looks like it changed nothing and the graph lies.
 
 ### `modules.json`
 

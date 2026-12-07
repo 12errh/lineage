@@ -63,7 +63,7 @@ describe('buildFacts', () => {
   it('matches git rev-list --parents and marks the merge', async () => {
     const facts = await buildFacts(input())
 
-    expect(facts.version).toBe(1)
+    expect(facts.version).toBe(2)
     expect(facts.commits).toHaveLength(7)
 
     const expected = new Map(
@@ -162,7 +162,7 @@ describe('buildFacts', () => {
     )
 
     const cached: unknown = JSON.parse(readFileSync(`${dir}.facts.json`, 'utf8'))
-    expect(cached).toMatchObject({ version: 1, repo: { defaultBranch: 'main' }, order: facts.order })
+    expect(cached).toMatchObject({ version: 2, repo: { defaultBranch: 'main' }, order: facts.order })
 
     const again = await buildFacts(input())
     expect(again.commits).toHaveLength(facts.commits.length)

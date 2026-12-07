@@ -103,7 +103,7 @@ describe('POST /api/repos intake', () => {
         version: number
         commits: unknown[]
       }
-      expect(factsRaw.version).toBe(1)
+      expect(factsRaw.version).toBe(2)
       expect(factsRaw.commits).toHaveLength(7)
 
       const again = await app.inject({ method: 'POST', url: '/api/repos', payload: { url: repoPath } })

@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { execGit } from '../util/exec'
+import { canonicalizeAuthors } from './authors'
 
 export interface FileFact {
   path: string
@@ -27,7 +28,7 @@ export interface BranchFact {
 }
 
 export interface Facts {
-  version: 1
+  version: 2
   repo: { url: string; owner: string; name: string; defaultBranch: string; headSha: string }
   branches: BranchFact[]
   commits: CommitFact[]
@@ -58,7 +59,7 @@ export interface FactsInput {
   name: string
 }
 
-const VERSION = 1
+const VERSION = 2
 
 const isFacts = (value: unknown): value is Facts => {
   if (!value || typeof value !== 'object') return false
@@ -244,6 +245,8 @@ export async function buildFacts(input: FactsInput, { cache = true }: { cache?: 
       deletions: commit.files.reduce((sum, file) => sum + file.deletions, 0),
     }
   }
+
+  canonicalizeAuthors(commits)
 
   const facts: Facts = {
     version: VERSION,
