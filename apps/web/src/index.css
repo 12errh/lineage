@@ -204,7 +204,7 @@
 
 /* ── Landing backdrop ── */
 .hero-bg {
-  background: radial-gradient(100% 70% at 50% 100%, var(--color-ocean-800) 0%, var(--sand-900) 100%);
+  background: radial-gradient(100% 70% at 50% 100%, var(--sand-800) 0%, var(--sand-900) 100%);
 }
 .grain::after {
   content: "";

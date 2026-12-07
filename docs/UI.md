@@ -28,10 +28,11 @@ Avatars are real GitHub profile images resolved once per repo through `/avatars`
 
 ## Layout
 
-- Landing is a single dark page: statement, one URL field, real sample repos,
-  the shipped workspace screenshot, and three feature cards. An interactive
-  wave-grid of dark-teal instanced cubes sits behind the hero, lazily loaded
-  and replaced by the static gradient under reduced motion or without WebGL.
+- Landing is a single dark hero: statement, one URL field, real sample repos,
+  and the runtime status line. A warm-sand ASCII dither field sits behind it,
+  drifting slowly and resolving around the cursor; reduced motion paints one
+  static frame. Screenshot and feature sections are being remade, so they are
+  intentionally absent.
 - Workspace is a three-zone layout: 420px history column with the graph,
   flexible main canvas, and a 384px sticky inspector.
 - Chrome is light (paper surface, hairline borders); the graph is the only
