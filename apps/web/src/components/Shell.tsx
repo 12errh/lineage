@@ -1,9 +1,8 @@
 import { motion } from "motion/react";
-import { Boxes, GitGraph, Lightbulb, MessageCircle, Moon, Search, Sun } from "lucide-react";
+import { Boxes, GitGraph, Lightbulb, MessageCircle, Moon, Search, Settings2, Sun } from "lucide-react";
 import { useApp, type View } from "../store";
 import { REPO } from "../lib/data";
 import { IconButton, Kbd, Logo, SPRING, Tag } from "./ui";
-import { AiStatusDot, SettingsPopover } from "./Settings";
 import { cn } from "../utils/cn";
 
 const TABS: { v: View; label: string; icon: typeof GitGraph }[] = [
@@ -13,7 +12,7 @@ const TABS: { v: View; label: string; icon: typeof GitGraph }[] = [
 ];
 
 export function TopBar() {
-  const { view, setView, setStage, theme, toggleTheme, setPalette, llm, settings, setSettings, chat, setChat, repo } = useApp();
+  const { view, setView, setStage, theme, toggleTheme, setPalette, setSettings, chat, setChat, repo } = useApp();
   const owner = repo?.owner ?? REPO.owner;
   const name = repo?.name ?? REPO.name;
   const branch = repo?.defaultBranch ?? REPO.defaultBranch;
@@ -44,13 +43,7 @@ export function TopBar() {
         </button>
         <IconButton label="Search" className="lg:hidden" onClick={() => setPalette(true)}><Search size={16} /></IconButton>
 
-        <div className="relative">
-          <button onClick={() => setSettings(!settings)} aria-expanded={settings} className="press flex h-8 items-center gap-2 rounded-control-lg px-2.5 text-[13px] text-ink-2 hover:bg-hover">
-            <AiStatusDot status={llm.status} />
-            <span className="hidden max-w-[150px] truncate sm:inline">{llm.status === "reachable" ? llm.model : llm.status === "checking" ? "Checking…" : "AI off"}</span>
-          </button>
-          <SettingsPopover />
-        </div>
+        <IconButton label="Settings" onClick={() => setSettings(true)}><Settings2 size={16} /></IconButton>
 
         <IconButton label={theme === "dark" ? "Switch to light" : "Switch to dark"} onClick={toggleTheme}>
           <motion.span key={theme} initial={{ rotate: -60, opacity: 0, scale: 0.6 }} animate={{ rotate: 0, opacity: 1, scale: 1 }} transition={SPRING}>

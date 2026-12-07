@@ -372,12 +372,12 @@ describe('repository intake', () => {
     expect(fetch).not.toHaveBeenCalledWith('/api/repos', expect.anything())
   })
 
-  it('applies AI settings through the server and updates the header', async () => {
+  it('applies AI settings through the server and updates the settings status', async () => {
     render(<App />)
     await analyze()
     fireEvent.click(await screen.findByRole('button', { name: /Open workspace/ }))
-    fireEvent.click(await screen.findByRole('button', { name: /env-model/ }))
-    const dialog = screen.getByRole('dialog', { name: 'AI settings' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Settings' }))
+    const dialog = screen.getByRole('dialog', { name: 'Settings' })
     fireEvent.click(within(dialog).getByText(/from \/models/))
     const select = within(dialog).getByRole('combobox', { name: 'Model' })
     fireEvent.click(select)
@@ -385,7 +385,8 @@ describe('repository intake', () => {
     await waitFor(() => expect(select.textContent).toContain('runtime-model'))
     fireEvent.change(within(dialog).getByPlaceholderText('gsk_…'), { target: { value: 'runtime-key' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save & test' }))
-    expect(await screen.findByText(/groq · runtime-model · reachable/)).toBeTruthy()
-    expect(await screen.findByRole('button', { name: /runtime-model/ })).toBeTruthy()
+    await waitFor(() => expect(within(dialog).getByText(/groq · runtime-model · reachable/)).toBeTruthy())
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close settings' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull())
   })
 })

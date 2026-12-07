@@ -10,6 +10,7 @@ import Insights from "./components/Insights";
 import ChatDock from "./components/ChatDock";
 import CommandPalette from "./components/CommandPalette";
 import { RangeDialog } from "./components/RangeSummary";
+import { SettingsDialog } from "./components/Settings";
 import { Loader } from "./components/ui";
 
 function Toast() {
@@ -44,6 +45,7 @@ function Workspace() {
       </main>
       <ChatDock />
       <RangeDialog />
+      <SettingsDialog />
       <CommandPalette />
       <AnimatePresence>
         {booting && (
