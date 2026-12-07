@@ -36,6 +36,24 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 - LLM credentials live in memory (env at boot, optional `PUT /api/settings/llm`). `health` reports presence and reachability, never the value. A runtime override applies to the next request and is never persisted.
 - Long operations stream over SSE. Nothing batch-blocks the HTTP thread.
 
+## Web client
+
+- Vite + React 19 + Tailwind v4, one process, one SPA served by Fastify in production.
+- `apps/web` is also the shipped visual prototype: `index.css` holds the design tokens
+  (Host Grotesk, warm sand ramp, teal brand) and every screen keeps the prototype's
+  layout.
+- `src/store.tsx` owns stage, repo snapshot, selection, filters, theme and the graph
+  fetch; `src/lib/api.ts` is the only HTTP client; `src/lib/adapt.ts` maps
+  `CommitsResponse` into the view model (`Commit`, authors, branch tips).
+- The commit graph is custom SVG driven by `src/lib/lanes.ts`; the server's
+  `core/lanes.ts` remains the contract the API tests check. Rendering is verified in
+  a browser because jsdom does not lay out SVG.
+- Screens whose slice has shipped are wired to the API. Screens for future slices
+  (modules, chat, range summary, settings) stay as designed mocks and are replaced
+  slice by slice without visual changes (`docs/UI.md`).
+- Repository snapshots now report `sizeBytes` on both clone and cache adoption, so
+  the ready card is honest after a restart.
+
 ## Data model
 
 ### `facts.json`

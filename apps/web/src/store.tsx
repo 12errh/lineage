@@ -1,0 +1,116 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { AUTHORS, BRANCHES, BY_SHA, COMMITS, type Commit } from "./lib/data";
+import { adaptCommits, type RepoSummary } from "./lib/adapt";
+import { getCommits } from "./lib/api";
+import type { Scope } from "./lib/ai";
+
+export type View = "history" | "modules" | "insights";
+export interface Filters { q: string; branch: string; author: string; path: string; range: "all" | "7" | "30" }
+export const NO_FILTERS: Filters = { q: "", branch: "", author: "", path: "", range: "all" };
+export interface LLM { baseUrl: string; model: string; provider: string; status: "none" | "checking" | "reachable" | "unreachable" }
+export type GraphState = "idle" | "loading" | "ready" | "error";
+
+interface Ctx {
+  stage: "landing" | "workspace";
+  setStage: (s: "landing" | "workspace") => void;
+  repo: RepoSummary | null;
+  enterWorkspace: (repo: RepoSummary) => void;
+  commits: Commit[];
+  bySha: Record<string, Commit>;
+  branches: string[];
+  authors: typeof AUTHORS;
+  graph: GraphState;
+  graphError: string | null;
+  view: View; setView: (v: View) => void;
+  sha: string; selectCommit: (sha: string, file?: string) => void;
+  file: string | null; setFile: (f: string | null) => void;
+  mod: string | null; selectModule: (id: string | null) => void;
+  filters: Filters; setFilters: (f: Partial<Filters>) => void; resetFilters: () => void;
+  theme: "light" | "dark"; toggleTheme: () => void;
+  palette: boolean; setPalette: (b: boolean) => void;
+  range: boolean; setRange: (b: boolean) => void;
+  chat: boolean; setChat: (b: boolean) => void;
+  scope: Scope; setScopeKind: (k: Scope["kind"]) => void;
+  llm: LLM; setLlm: (l: Partial<LLM>) => void;
+  settings: boolean; setSettings: (b: boolean) => void;
+  toast: string | null; flash: (m: string) => void;
+}
+const C = createContext<Ctx>(null!);
+export const useApp = () => useContext(C);
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const [stage, setStage] = useState<Ctx["stage"]>("landing");
+  const [repo, setRepo] = useState<RepoSummary | null>(null);
+  const [commits, setCommits] = useState<Commit[]>(COMMITS);
+  const [bySha, setBySha] = useState<Record<string, Commit>>(BY_SHA);
+  const [branches, setBranches] = useState<string[]>(BRANCHES);
+  const [graph, setGraph] = useState<GraphState>("idle");
+  const [graphError, setGraphError] = useState<string | null>(null);
+  const [view, setView] = useState<View>("history");
+  const [sha, setSha] = useState(COMMITS[0].sha);
+  const [file, setFile] = useState<string | null>(null);
+  const [mod, setMod] = useState<string | null>(null);
+  const [filters, setF] = useState<Filters>(NO_FILTERS);
+  const [theme, setTheme] = useState<"light" | "dark">(() => (window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? "dark" : "light"));
+  const [palette, setPalette] = useState(false);
+  const [range, setRange] = useState(false);
+  const [chat, setChat] = useState(false);
+  const [scopeKind, setScopeKind] = useState<Scope["kind"]>("global");
+  const [settings, setSettings] = useState(false);
+  const [llm, setL] = useState<LLM>({ baseUrl: "https://api.groq.com/openai/v1", model: "", provider: "groq", status: "none" });
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Workspace honours the system theme; landing is always dark.
+    document.documentElement.classList.toggle("dark", stage === "landing" || theme === "dark");
+  }, [theme, stage]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const flash = useCallback((m: string) => { setToast(m); window.setTimeout(() => setToast((t) => (t === m ? null : t)), 2400); }, []);
+  const selectCommit = useCallback((s: string, f?: string) => { setSha(s); setFile(f ?? null); setView("history"); }, []);
+  const scope: Scope = scopeKind === "commit" ? { kind: "commit", sha } : scopeKind === "module" && mod ? { kind: "module", id: mod } : { kind: "global" };
+
+  const enterWorkspace = useCallback((next: RepoSummary) => {
+    setRepo(next);
+    setStage("workspace");
+    setView("history");
+    setGraph("loading");
+    setGraphError(null);
+    void (async () => {
+      try {
+        const response = await getCommits(next.id);
+        const adapted = adaptCommits(response);
+        setCommits(adapted.commits);
+        setBySha(adapted.bySha);
+        setBranches(adapted.branches);
+        setF(NO_FILTERS);
+        setSha(response.headSha);
+        setFile(null);
+        setGraph("ready");
+      } catch (error) {
+        setGraph("error");
+        setGraphError(error instanceof Error ? error.message : "graph unavailable");
+        flash("Could not load the commit graph");
+      }
+    })();
+  }, [flash]);
+
+  const value = useMemo<Ctx>(() => ({
+    stage, setStage, repo, enterWorkspace, commits, bySha, branches, authors: AUTHORS, graph, graphError,
+    view, setView, sha, selectCommit, file, setFile, mod, selectModule: setMod,
+    filters, setFilters: (f) => setF((p) => ({ ...p, ...f })), resetFilters: () => setF(NO_FILTERS),
+    theme, toggleTheme: () => setTheme((t) => (t === "dark" ? "light" : "dark")),
+    palette, setPalette, range, setRange, chat, setChat, scope,
+    setScopeKind: (k) => setScopeKind(k === "module" && !mod ? "global" : k),
+    llm, setLlm: (l) => setL((p) => ({ ...p, ...l })), settings, setSettings, toast, flash,
+  }), [stage, repo, enterWorkspace, commits, bySha, branches, graph, graphError, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, llm, settings, toast, selectCommit, flash]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return <C.Provider value={value}>{children}</C.Provider>;
+}

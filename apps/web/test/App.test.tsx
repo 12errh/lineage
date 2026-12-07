@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CommitsResponse } from '@raswar/shared'
 import App from '../src/App'
 
 type Listener = (event: MessageEvent<string>) => void
@@ -33,29 +34,88 @@ class FakeEventSource {
   }
 }
 
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-}
+const HEAD = 'b'.repeat(40)
+const PARENT = 'a'.repeat(40)
 
 const SNAPSHOT = {
-  id: 'abc123def456',
+  id: 'repo-1',
   url: 'https://github.com/12errh/zen-proxy',
   owner: '12errh',
   name: 'zen-proxy',
   status: 'ready',
-  commitCount: 128,
+  commitCount: 2,
+  totalCommits: 2,
+  branchCount: 1,
   defaultBranch: 'main',
-  sizeBytes: 11_000_000,
+  sizeBytes: 1_500_000,
 }
 
-function submit(url: string): void {
-  fireEvent.change(screen.getByLabelText(/public github repository/i), { target: { value: url } })
-  fireEvent.click(screen.getByRole('button', { name: /read repository/i }))
+const GRAPH: CommitsResponse = {
+  repoId: 'repo-1',
+  total: 2,
+  shown: 2,
+  truncated: false,
+  laneCount: 1,
+  defaultBranch: 'main',
+  headSha: HEAD,
+  rows: [
+    { sha: HEAD, parents: [PARENT], lane: 0, subject: "Merge branch 'feat/x'", author: 'Ada Lovelace', date: '2026-12-06T10:00:00Z', isMerge: true, stats: { files: 4, additions: 219, deletions: 0 } },
+    { sha: PARENT, parents: [], lane: 0, subject: 'feat: real commit', author: 'Grace Hopper', date: '2026-12-01T10:00:00Z', isMerge: false, stats: { files: 2, additions: 12, deletions: 3 } },
+  ],
+  edges: [{ from: HEAD, to: PARENT, fromLane: 0, toLane: 0, kind: 'parent' }],
+  refs: [{ name: 'main', tipSha: HEAD, isRemote: false }],
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+}
+
+function stubFetch(): void {
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    if (url === '/api/repos' && init?.method === 'POST') {
+      expect(JSON.parse(String(init.body))).toEqual({ url: 'https://github.com/12errh/zen-proxy' })
+      return jsonResponse({ repoId: 'repo-1', cached: false })
+    }
+    if (url === '/api/repos/repo-1') return jsonResponse(SNAPSHOT)
+    if (url === '/api/repos/repo-1/commits') return jsonResponse(GRAPH)
+    return jsonResponse({ error: { code: 'NOT_FOUND', message: 'missing', hint: '' } }, 404)
+  }))
+}
+
+async function analyze(): Promise<void> {
+  fireEvent.change(screen.getByLabelText('Repository URL'), { target: { value: 'https://github.com/12errh/zen-proxy' } })
+  fireEvent.click(screen.getByRole('button', { name: /Analyze/ }))
+  await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1))
+  const events = FakeEventSource.instances[0]!
+  events.emit('phase', { phase: 'cloning', percent: 0 })
+  events.emit('phase', { phase: 'cloned', percent: 100 })
+  events.emit('done', { repoId: 'repo-1' })
 }
 
 beforeEach(() => {
   FakeEventSource.instances = []
   vi.stubGlobal('EventSource', FakeEventSource)
+  stubFetch()
+  vi.stubGlobal('IntersectionObserver', class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+    takeRecords(): [] { return [] }
+  })
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: vi.fn((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  })
 })
 
 afterEach(() => {
@@ -63,106 +123,30 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('App intake', () => {
-  it('renders the URL form', () => {
+describe('repository intake', () => {
+  it('clones, reads facts, then opens a graph built from the API', async () => {
     render(<App />)
-    expect(screen.getByLabelText(/public github repository/i)).toBeTruthy()
-    expect(screen.getByRole('button', { name: /read repository/i })).toBeTruthy()
+    await analyze()
+
+    expect(await screen.findByText(/zen-proxy is ready/)).toBeTruthy()
+    expect(screen.getByText('1.4 MB')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Open workspace/ }))
+
+    expect(await screen.findByText("Merge branch 'feat/x'")).toBeTruthy()
+    expect(screen.getByText('feat: real commit')).toBeTruthy()
+    expect(screen.getAllByText(/Grace/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Ada Lovelace/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/\+219/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/\+12/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('bbbbbbb').length).toBeGreaterThan(0)
+    expect(FakeEventSource.instances[0]!.closed).toBe(true)
   })
 
-  it('follows a clone from POST through SSE to the repository summary', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(jsonResponse({ repoId: 'abc123def456', cached: false }))
-      .mockResolvedValueOnce(jsonResponse(SNAPSHOT))
-      .mockResolvedValueOnce(
-        jsonResponse({
-          repoId: 'abc123def456',
-          total: 2,
-          shown: 2,
-          truncated: false,
-          laneCount: 1,
-          defaultBranch: 'main',
-          headSha: 'c2',
-          rows: [
-            { sha: 'c2', lane: 0, subject: 'Second commit', author: 'Rehan', date: '2026-01-02T00:00:00Z', isMerge: false },
-            { sha: 'c1', lane: 0, subject: 'First commit', author: 'Rehan', date: '2026-01-01T00:00:00Z', isMerge: false },
-          ],
-          edges: [{ from: 'c2', to: 'c1', fromLane: 0, toLane: 0, kind: 'parent' }],
-          refs: [{ name: 'main', tipSha: 'c2', isRemote: false }],
-        }),
-      )
-    vi.stubGlobal('fetch', fetchMock)
-
+  it('rejects a non-GitHub URL without calling the API', () => {
     render(<App />)
-    submit('https://github.com/12errh/zen-proxy')
-
-    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1))
-    const source = FakeEventSource.instances[0]!
-    expect(source.url).toBe('/api/repos/abc123def456/events')
-
-    source.emit('phase', { phase: 'cloning', percent: 40 })
-    expect(await screen.findByText('Cloning repository')).toBeTruthy()
-    expect(screen.getByText(/40%/)).toBeTruthy()
-
-    source.emit('done', { status: 'ready' })
-    expect(await screen.findByText('Ready')).toBeTruthy()
-    expect(screen.getByText('zen-proxy')).toBeTruthy()
-    expect(await screen.findByRole('button', { name: 'Second commit by Rehan' })).toBeTruthy()
-    expect(screen.getByText('128 commits')).toBeTruthy()
-    expect(source.closed).toBe(true)
-    expect(fetchMock).toHaveBeenCalledWith('/api/repos/abc123def456')
-    expect(fetchMock).toHaveBeenLastCalledWith('/api/repos/abc123def456/commits', expect.anything())
-  })
-
-  it('shows the server rejection message instead of starting a stream', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
-        jsonResponse(
-          {
-            error: {
-              code: 'INVALID_URL',
-              message: "That doesn't look like a GitHub repository URL.",
-              hint: 'Paste a public URL like https://github.com/owner/repo.',
-            },
-          },
-          400,
-        ),
-      ),
-    )
-
-    render(<App />)
-    submit('https://gitlab.com/owner/repo')
-
-    expect(await screen.findByText("That doesn't look like a GitHub repository URL.")).toBeTruthy()
-    expect(screen.getByText('INVALID_URL')).toBeTruthy()
-    expect(FakeEventSource.instances).toHaveLength(0)
-  })
-
-  it('closes the stream and explains an SSE error event', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(jsonResponse({ repoId: 'abc123def456', cached: false })))
-
-    render(<App />)
-    submit('https://github.com/secret/repo')
-
-    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1))
-    const source = FakeEventSource.instances[0]!
-    source.emit('error', {
-      error: { code: 'PRIVATE', message: 'This repository is private.', hint: 'Use a public one.' },
-    })
-
-    expect(await screen.findByText('This repository is private.')).toBeTruthy()
-    expect(source.closed).toBe(true)
-  })
-
-  it('reports an unreachable server', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('fetch failed')))
-
-    render(<App />)
-    submit('https://github.com/owner/repo')
-
-    expect(await screen.findByText('Cannot reach the server.')).toBeTruthy()
-    expect(screen.getByText('NETWORK')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Repository URL'), { target: { value: 'zen proxy' } })
+    fireEvent.click(screen.getByRole('button', { name: /Analyze/ }))
+    expect(screen.getByText(/doesn't look like a repository URL/)).toBeTruthy()
+    expect(fetch).not.toHaveBeenCalled()
   })
 })

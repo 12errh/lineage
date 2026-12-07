@@ -1,4 +1,4 @@
-# Raswar — Git History Explorer
+# Lineage — Git History Explorer
 
 Make an unfamiliar repository understandable in five minutes: its commit graph, what each change did, how its modules depend on each other, and a chatbot that answers **with citations from the repository itself**.
 
@@ -54,6 +54,15 @@ npm run build      # production build
 - Repositories are accepted up to **50 MB** (the evaluation limit). Larger inputs are rejected with `TOO_LARGE`. Histories of any size are parsed; the graph renders at most the newest 1500 commits, with a visible note.
 - Dependency analysis covers JavaScript/TypeScript, Python and Java. Other files are shown in the module map as folder structure, marked unsupported.
 - The module map describes the **default branch** only.
+
+## UI
+
+The shipped Lineage design — Host Grotesk, warm sand neutrals, teal accent, dark
+landing and light workspace — lives in `apps/web`. Intake, the commit graph and the
+commit inspector are wired to the API; screens for later slices (modules, chat,
+range summaries, settings) stay visibly mocked until their slice ships. The rules
+for replacing them without changing the design are in [`docs/UI.md`](docs/UI.md).
+Screenshot: [`shots/lineage-history.png`](shots/lineage-history.png).
 
 ## Architecture
 

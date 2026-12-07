@@ -54,7 +54,7 @@ function mapFailure(stderr: string, code: number | null): AppError {
   return new AppError('NETWORK', `clone exited ${code ?? 'unknown'}`)
 }
 
-async function directorySize(path: string): Promise<number> {
+export async function directorySize(path: string): Promise<number> {
   let total = 0
   const stack = [path]
   while (stack.length > 0) {

@@ -9,11 +9,13 @@ export interface HealthResponse {
 
 export interface GraphRow {
   sha: string
+  parents: string[]
   lane: number
   subject: string
   author: string
   date: string
   isMerge: boolean
+  stats: { files: number; additions: number; deletions: number }
 }
 
 export interface GraphEdge {

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { AppError } from '../errors'
 import { config } from '../config'
 import { execGit } from '../util/exec'
-import { cloneRepo, type PhaseEvent } from './clone'
+import { cloneRepo, directorySize, type PhaseEvent } from './clone'
 import type { ParsedRepo } from './url'
 
 export interface RepoSnapshot {
@@ -123,6 +123,7 @@ export class RepoStore {
       const commitCount = Number(await execGit(['-C', dir, 'rev-list', '--count', 'HEAD']))
       const totalCommits = Number(await execGit(['-C', dir, 'rev-list', '--count', '--all']))
       if (!Number.isFinite(totalCommits) || totalCommits === 0) return undefined
+      const sizeBytes = await directorySize(dir)
       const refs = (await execGit(['-C', dir, 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes']))
         .split('\n')
         .filter((ref) => ref && ref !== 'refs/remotes/origin/HEAD')
@@ -138,6 +139,7 @@ export class RepoStore {
         defaultBranch,
         commitCount,
         totalCommits,
+        sizeBytes,
         branchCount: refs.length,
       }
     } catch {

@@ -1,0 +1,151 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { ArrowUp, Boxes, Check, GitCommitHorizontal, Globe2, Loader2, MessageCircle, ShieldQuestion, Sparkles, X } from "lucide-react";
+import { useApp } from "../store";
+import { answer, SUGGESTIONS, type ChatAnswer, type Scope } from "../lib/ai";
+import { Parts, countUnits, sliceParts } from "./Cites";
+import { IconButton, Kbd, SPRING, SPRING_FAST, Tag, useStream } from "./ui";
+import { cn } from "../utils/cn";
+
+interface Msg { id: number; role: "user" | "ai"; text?: string; a?: ChatAnswer; scope?: Scope; divider?: string }
+
+function AiMessage({ a, onTick }: { a: ChatAnswer; onTick: () => void }) {
+  const { llm } = useApp();
+  const total = useMemo(() => countUnits(a.parts), [a]);
+  const [phase, setPhase] = useState(0);
+  const modelCalled = a.usedModel;
+  useEffect(() => { const t = [setTimeout(() => setPhase(1), 450), setTimeout(() => setPhase(2), 900)]; return () => t.forEach(clearTimeout); }, []);
+  const stream = useStream(total, "a", { start: modelCalled ? 1000 : 700, per: 28 });
+  useEffect(onTick, [stream.n, phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = sliceParts(a.parts, stream.n).parts;
+  const ai = llm.status === "reachable";
+
+  return (
+    <div className="max-w-[92%]">
+      {stream.n === 0 ? (
+        <div className="flex items-center gap-2 text-[13px] text-ink-3" aria-live="polite">
+          <Loader2 size={13} className="animate-spin text-brand" />
+          {phase === 0 ? `Scope: ${a.scopeLabel}` : phase === 1 ? `Searching ${a.searched} ${a.searched === 1 ? "item" : "items"} · ${a.method}` : a.kind === "insufficient" ? "Checking evidence" : "Verifying citations"}
+        </div>
+      ) : a.kind === "insufficient" ? (
+        <div className="rounded-[12px] border-[0.5px] border-line-strong bg-hover px-3.5 py-3">
+          <div className="mb-1 flex items-center gap-1.5 text-[12.5px] font-semibold"><ShieldQuestion size={14} className="text-ink-3" />Not enough evidence</div>
+          <p className="text-[13.5px] leading-[20px] text-ink-2"><Parts parts={shown} />{!stream.done && <span className="caret" />}</p>
+        </div>
+      ) : (
+        <p className="text-[14px] leading-[22px]"><Parts parts={shown} />{!stream.done && <span className="caret" />}</p>
+      )}
+      {stream.done && (
+        <motion.div initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} transition={SPRING} className="mt-2 flex flex-wrap items-center gap-1.5 text-[12px] text-ink-3">
+          <Tag tone={a.kind === "insufficient" ? "neutral" : "ok"}>{a.kind === "insufficient" ? "No model call" : <><Check size={10} strokeWidth={3} />Citations verified</>}</Tag>
+          <span>Searched {a.searched.toLocaleString()} · {a.method}</span>
+          {a.kind === "answer" && <Tag tone={ai && a.usedModel ? "brand" : "neutral"}>{ai && a.usedModel ? <><Sparkles size={10} />AI</> : "Heuristic"}</Tag>}
+        </motion.div>
+      )}
+    </div>
+  );
+}
+
+export default function ChatDock() {
+  const { chat, setChat, scope, setScopeKind, mod, sha, view } = useApp();
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [val, setVal] = useState("");
+  const scroller = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const id = useRef(0);
+  const scroll = () => { const el = scroller.current; if (el) el.scrollTop = el.scrollHeight; };
+
+  useEffect(() => { if (chat) setTimeout(() => input.current?.focus(), 150); }, [chat]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key === "/" && !/input|textarea|select/i.test((e.target as HTMLElement).tagName)) { e.preventDefault(); setChat(true); }
+      if (e.key === "Escape" && chat && !(e.target as HTMLElement).closest("[role=dialog]")) setChat(false);
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [chat, setChat]);
+
+  const send = (q = val) => {
+    const t = q.trim();
+    if (!t) return;
+    const s = scope;
+    setMsgs((m) => [...m, { id: ++id.current, role: "user", text: t }, { id: ++id.current, role: "ai", a: answer(t, s), scope: s }]);
+    setVal("");
+    setTimeout(scroll, 30);
+  };
+  const changeScope = (k: Scope["kind"]) => {
+    if (k === scope.kind) return;
+    setScopeKind(k);
+    setMsgs((m) => [...m, { id: ++id.current, role: "user", divider: k === "global" ? "Scope: whole repository" : k === "commit" ? `Scope: commit ${sha}` : `Scope: module ${mod}` }]);
+  };
+
+  const scopes: { k: Scope["kind"]; label: string; icon: typeof Globe2; off?: boolean }[] = [
+    { k: "global", label: "Repository", icon: Globe2 },
+    { k: "commit", label: sha, icon: GitCommitHorizontal },
+    { k: "module", label: mod ?? "module", icon: Boxes, off: !mod },
+  ];
+  const right = view === "history" ? "lg:right-[470px]" : view === "modules" ? "lg:right-[400px]" : "lg:right-0";
+
+  return (
+    <div className={cn("pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-3", right)}>
+      <AnimatePresence mode="popLayout" initial={false}>
+        {!chat ? (
+          <motion.button key="pill" layoutId="dock" onClick={() => setChat(true)} transition={SPRING} style={{ borderRadius: 999 }}
+            className="material-thick shadow-pop press pointer-events-auto flex h-12 w-[min(440px,100%)] items-center gap-3 border-[0.5px] border-line-strong pr-3 pl-4 text-left text-[14px] text-ink-3 hover:text-ink">
+            <MessageCircle size={16} />Ask about this {scope.kind === "global" ? "repository" : scope.kind}…<Kbd className="ml-auto">/</Kbd>
+          </motion.button>
+        ) : (
+          <motion.div key="panel" layoutId="dock" transition={SPRING} style={{ borderRadius: 20 }} role="dialog" aria-label="Chat"
+            className="material-thick shadow-pop pointer-events-auto flex max-h-[min(620px,70vh)] w-[min(600px,100%)] flex-col overflow-hidden border-[0.5px] border-line-strong">
+            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.1 }} className="flex min-h-0 flex-1 flex-col">
+              <div className="flex items-center gap-1.5 px-3 pt-3">
+                <div className="flex items-center gap-0.5 rounded-full bg-hover p-0.5" role="tablist" aria-label="Chat scope">
+                  {scopes.map((s) => (
+                    <button key={s.k} role="tab" aria-selected={scope.kind === s.k} disabled={s.off} onClick={() => changeScope(s.k)} title={s.off ? "Select a module first" : `Scope to ${s.label}`}
+                      className={cn("press relative flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12.5px] disabled:opacity-35", scope.kind === s.k ? "text-ink" : "text-ink-3 hover:text-ink")}>
+                      {scope.kind === s.k && <motion.span layoutId="scope-pill" transition={SPRING_FAST} className="shadow-card absolute inset-0 rounded-full border-[0.5px] border-line-strong bg-surface" />}
+                      <s.icon size={12} className="relative" /><span className={cn("relative", s.k !== "global" && "font-mono text-[11.5px]")}>{s.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <IconButton label="Close chat" className="ml-auto" onClick={() => setChat(false)}><X size={16} /></IconButton>
+              </div>
+
+              <div ref={scroller} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4" aria-live="polite">
+                {msgs.length === 0 && (
+                  <div className="py-4 text-center">
+                    <div className="mx-auto mb-3 grid size-10 place-items-center rounded-full bg-brand-soft text-brand"><Sparkles size={17} /></div>
+                    <h3 className="text-[15px] font-semibold">Ask with receipts</h3>
+                    <p className="mx-auto mt-1 max-w-[340px] text-[13px] leading-[19px] text-ink-3">Answers are grounded in {scope.kind === "global" ? "commit history and the module graph" : scope.kind === "commit" ? `commit ${sha} only` : `files in ${mod} only`}. If the evidence isn't there, I'll say so.</p>
+                  </div>
+                )}
+                {msgs.map((m) =>
+                  m.divider ? (
+                    <div key={m.id} className="flex items-center gap-3 text-[11.5px] text-ink-4"><span className="h-px flex-1 bg-line" />{m.divider}<span className="h-px flex-1 bg-line" /></div>
+                  ) : m.role === "user" ? (
+                    <motion.div key={m.id} initial={{ opacity: 0, y: 8, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={SPRING_FAST} className="flex justify-end">
+                      <div className="max-w-[85%] rounded-[16px] rounded-br-[6px] bg-hover px-3.5 py-2 text-[14px] leading-[21px]">{m.text}</div>
+                    </motion.div>
+                  ) : (
+                    <motion.div key={m.id} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={SPRING_FAST}><AiMessage a={m.a!} onTick={scroll} /></motion.div>
+                  ),
+                )}
+              </div>
+
+              <div className="scrollbar-none flex gap-1.5 overflow-x-auto px-3 pb-2">
+                {SUGGESTIONS[scope.kind].map((s) => (
+                  <button key={s} onClick={() => send(s)} className="press h-7 shrink-0 rounded-full border-[0.5px] border-line-strong bg-surface px-3 text-[12.5px] text-ink-2 hover:bg-hover hover:text-ink">{s}</button>
+                ))}
+              </div>
+              <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex items-center gap-2 px-3 pb-3">
+                <input ref={input} value={val} onChange={(e) => setVal(e.target.value)} placeholder={`Ask about ${scope.kind === "global" ? "the repository" : scope.kind === "commit" ? `commit ${sha}` : `${mod}`}…`} aria-label="Ask a question"
+                  className="h-11 min-w-0 flex-1 rounded-full border-[0.5px] border-line-strong bg-surface px-4 text-[14px] outline-none placeholder:text-ink-4 focus:border-brand" />
+                <button type="submit" disabled={!val.trim()} aria-label="Send" className="press grid size-11 shrink-0 place-items-center rounded-full bg-ink text-bg disabled:opacity-30"><ArrowUp size={17} /></button>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

@@ -1,4 +1,4 @@
-# PRD — Raswar (Git History Explorer)
+# PRD — Lineage (Git History Explorer)
 
 Source of truth: `docs/RASathon 1.0 — Problem Statement.pdf`. This file distils it into things that can be tested. When this file and the PDF disagree, the PDF wins.
 
@@ -124,7 +124,7 @@ Source, `README.md` with setup and run instructions, a **2–3 minute demo video
 |---|---|---|
 | `INVALID_URL` | Not a GitHub repo URL | "That doesn't look like a GitHub repository URL." |
 | `NOT_FOUND` | 404 from GitHub / clone fails "not found" | "Repository not found, or it has been renamed." |
-| `PRIVATE` | Auth required | "This repository is private. Raswar only reads public repositories." |
+| `PRIVATE` | Auth required | "This repository is private. Lineage only reads public repositories." |
 | `EMPTY` | No commits | "This repository has no commits yet." |
 | `TOO_LARGE` | >50 MB or clone timeout | "This repository exceeds the 50 MB evaluation limit." |
 | `GIT_MISSING` | `git` not on PATH | "Git is not installed or not on PATH." |

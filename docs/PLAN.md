@@ -31,6 +31,10 @@ A slice is **done** only when all five hold:
 | 14 | Extras | Hotspots, co-change, learning path |
 | 15 | Polish | States, a11y, README, demo cache, video |
 
+After slice 4 the prototype UI was installed wholesale under `apps/web` (name: Lineage).
+Working screens are wired to the API; every other screen stays a visual mock until its
+slice lands. This does not reorder any slice — slices 0–10 remain the shippable core.
+
 Slices 0–10 are the **shippable core**. 11–13 are required by the spec. 14 is the creativity budget. 15 is not optional — it is 15 marks of UI/UX.
 
 ## Progress
@@ -40,6 +44,7 @@ Slices 0–10 are the **shippable core**. 11–13 are required by the spec. 14 i
 - [x] Slice 2 — Git facts (merge/rename/binary fixtures; validated on zen-proxy + 6 unknown repos)
 - [x] Slice 3 — Lane math (8 table tests; 10.4k-commit history lays out in 47 ms)
 - [x] Slice 4 — Commit graph (API equals facts+lanes; 128 dots and merges rendered on zen-proxy; click + keyboard select fills the inspector)
+- [x] UI migration — Lineage design prototype installed in `apps/web`; intake, graph and inspector wired to slices 1–4 with no visual change; later slices remain mock (policy in `docs/UI.md`)
 
 ---
 

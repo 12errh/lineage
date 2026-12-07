@@ -50,11 +50,13 @@ export async function commitRoutes(app: FastifyInstance, options: { store: RepoS
         if (!commit) throw new Error(`facts and layout disagree on ${row.sha}`)
         return {
           sha: commit.sha,
+          parents: commit.parents,
           lane: row.lane,
           subject: commit.subject,
           author: commit.author.name,
           date: commit.date,
           isMerge: commit.isMerge,
+          stats: commit.stats,
         }
       }),
       edges: layout.edges.map((edge) => ({ ...edge })),

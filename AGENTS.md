@@ -1,6 +1,6 @@
-# AGENTS.md — Raswar
+# AGENTS.md — Lineage
 
-**Raswar is a web tool that makes an unfamiliar GitHub repository understandable in under five minutes**: its commit graph, what each change did, how its modules depend on each other, and a chatbot that answers with citations from the repository itself.
+**Lineage is a web tool that makes an unfamiliar GitHub repository understandable in under five minutes**: its commit graph, what each change did, how its modules depend on each other, and a chatbot that answers with citations from the repository itself.
 
 Read this file first. It is the entry point for both humans and agents. Then read, in order:
 
@@ -9,7 +9,7 @@ Read this file first. It is the entry point for both humans and agents. Then rea
 | 1 | [`docs/PRD.md`](docs/PRD.md) | What the judges score, what "correct" means, what is out of scope |
 | 2 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | How the system is built, data shapes, algorithms, failure modes |
 | 3 | [`docs/PLAN.md`](docs/PLAN.md) | The current slice, its tests, and the definition of done |
-| 4 | [`docs/UI.md`](docs/UI.md) | Visual and motion rules (Apple-style, light default) |
+| 4 | [`docs/UI.md`](docs/UI.md) | Shipped visual system and the mock-replacement policy |
 | 5 | [`README.md`](README.md) | How a judge runs it |
 
 ---
@@ -58,9 +58,10 @@ apps/server/               Fastify API — all git, parsing, retrieval, LLM call
   src/ai/                  provider · prompts · verify · cache
   src/util/                exec (git runner + queue) · sse · errors
   test/fixtures/           real git repos built from code, not committed
-apps/web/                  Vite + React 19
-  src/features/            intake · graph · inspector · modules · chat
-  src/lib/                 api client · zustand store · query hooks
+apps/web/                  Vite + React 19 + Tailwind v4 — the shipped Lineage UI
+  src/components/          landing · intake · history graph · inspector · dock · later-slice mocks
+  src/lib/                 api client · commit adapter · graph geometry · mock data for later slices
+  src/store.tsx            one UI store (stage, repo, selection, filters, theme, intake, graph)
 packages/shared/           types.ts — the API contract, imported by both apps
 docs/                      the four documents above
 scripts/                   demo cache prewarm · dev helpers
@@ -97,6 +98,7 @@ Rules that keep this honest:
 - Errors are `AppError(code, message, hint)`; routes render `{ error: { code, message, hint } }`. Never leak stack traces to the UI.
 - Persisted JSON carries `version: 1` and is discarded on version mismatch.
 - Never log patches or prompts with file contents; log sizes and hashes.
+- **The UI is frozen while it is wired.** A screen backed by a shipped slice must use real data; screens for future slices stay as designed until their slice lands. Never change the visual design while replacing mock data — map API shapes in `lib/adapt.ts`. Rules: `docs/UI.md`.
 - Dependencies must be pure JS/WASM with a permissive licence. **Banned:** native modules (`better-sqlite3`, `nodegit`, `tree-sitter`), and AI-generated diagrams.
 
 ---
@@ -110,4 +112,7 @@ Rules that keep this honest:
 
 ## Current state
 
-Slice 0 — not started. See `docs/PLAN.md`.
+Slices 0–4 are green (`npm run verify`, 40 tests). The Lineage design prototype is
+installed under `apps/web`; intake, history graph and commit inspector read the real
+API. Modules, Insights, Chat, Range, Settings and the command palette remain mock
+until their slices land. Next: slice 5 (inspector files and diffs). See `docs/PLAN.md`.

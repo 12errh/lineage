@@ -1,66 +1,220 @@
-import type { GraphRow } from '@raswar/shared'
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { BadgeCheck, Check, ChevronRight, Copy, GitMerge, Info, RotateCw, ShieldAlert, Sparkles, TriangleAlert } from "lucide-react";
+import { useApp } from "../store";
+import { AUTHORS, fmtDate, stats, type Commit, type FileChange } from "../lib/data";
+import { explain, heuristicExplain, type Block } from "../lib/ai";
+import { LIMIT, patchFor } from "../lib/diff";
+import { Parts, countUnits, sliceParts } from "./Cites";
+import { Avatar, Button, Segmented, SPRING, Skeleton, Tag, useCopy, useStream } from "./ui";
+import { cn } from "../utils/cn";
 
-interface Props {
-  row: GraphRow | null
+// ───────── Diff ─────────
+function Diff({ sha, file }: { sha: string; file: FileChange }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => { setReady(false); const t = setTimeout(() => setReady(true), 320); return () => clearTimeout(t); }, [sha, file.path]);
+  const p = useMemo(() => (ready ? patchFor(sha, file) : null), [ready, sha, file]);
+  if (!p) return (
+    <div className="space-y-2 p-3" aria-busy aria-label="Loading patch">{[70, 90, 55, 80, 40].map((w, i) => <Skeleton key={i} className="h-3.5" style={{ width: `${w}%` }} />)}</div>
+  );
+  return (
+    <div className="overflow-x-auto font-mono text-[12px] leading-[19px]">
+      <table className="w-full min-w-max border-collapse">
+        <tbody>
+          {p.lines.map((l, i) =>
+            l.kind === "hunk" ? (
+              <tr key={i}><td colSpan={3} className="bg-info-soft px-3 py-0.5 text-info select-none">{l.text}</td></tr>
+            ) : (
+              <tr key={i} style={{ background: l.kind === "add" ? "var(--diff-add)" : l.kind === "del" ? "var(--diff-del)" : undefined }}>
+                <td className="w-9 pr-2 pl-2 text-right text-[11px] text-ink-4 select-none" style={{ background: l.kind === "del" ? "var(--diff-del-gutter)" : undefined }}>{l.a ?? ""}</td>
+                <td className="w-9 pr-2 text-right text-[11px] text-ink-4 select-none" style={{ background: l.kind === "add" ? "var(--diff-add-gutter)" : undefined }}>{l.b ?? ""}</td>
+                <td className="pr-4 pl-1 whitespace-pre"><span className={cn("mr-2 inline-block w-2 select-none", l.kind === "add" ? "text-ok" : l.kind === "del" ? "text-err" : "text-transparent")}>{l.kind === "add" ? "+" : l.kind === "del" ? "−" : " "}</span>{l.text}</td>
+              </tr>
+            ),
+          )}
+        </tbody>
+      </table>
+      {p.truncated && (
+        <div className="flex items-center gap-2 border-t-[0.5px] border-line bg-warn-soft px-3 py-2 font-sans text-[12.5px] text-warn">
+          <TriangleAlert size={13} />Truncated — showing the first {LIMIT} of {p.total.toLocaleString()} lines.
+        </div>
+      )}
+    </div>
+  );
 }
 
-export function Inspector({ row }: Props) {
-  const [copied, setCopied] = useState(false)
+function FileRow({ sha, f, open, onToggle }: { sha: string; f: FileChange; open: boolean; onToggle: () => void }) {
+  const dir = f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/") + 1) : "";
+  const name = f.path.slice(dir.length);
+  const tot = f.add + f.del || 1;
+  return (
+    <div className="overflow-hidden rounded-[10px] border-[0.5px] border-line bg-surface">
+      <button onClick={onToggle} aria-expanded={open} className="press flex h-10 w-full items-center gap-2 px-2.5 text-left hover:bg-hover">
+        <motion.span animate={{ rotate: open ? 90 : 0 }} transition={SPRING}><ChevronRight size={14} className="text-ink-4" /></motion.span>
+        <span className={cn("grid size-[18px] place-items-center rounded-[4px] text-[10px] font-bold", f.status === "A" ? "bg-ok-soft text-ok" : f.status === "D" ? "bg-err-soft text-err" : "bg-warn-soft text-warn")}>{f.status}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-[12.5px]"><span className="text-ink-4">{dir}</span>{name}</span>
+        <span className="font-mono text-[11.5px] tabular-nums"><span className="text-ok">+{f.add}</span> <span className="text-err">−{f.del}</span></span>
+        <span className="flex h-1.5 w-10 overflow-hidden rounded-full bg-hover"><span className="bg-ok" style={{ width: `${(f.add / tot) * 100}%` }} /><span className="bg-err" style={{ width: `${(f.del / tot) * 100}%` }} /></span>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={SPRING} className="overflow-hidden">
+            <div className="max-h-[420px] overflow-y-auto border-t-[0.5px] border-line"><Diff sha={sha} file={f} /></div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
-  async function copySha(sha: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(sha)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1500)
-    } catch {
-      setCopied(false)
-    }
+// ───────── Explanation ─────────
+function useSteps(key: string, count: number, ms: number, enabled: boolean) {
+  const [s, setS] = useState(0);
+  useEffect(() => {
+    setS(0);
+    if (!enabled) return;
+    const ids = Array.from({ length: count }, (_, i) => window.setTimeout(() => setS(i + 1), ms * (i + 1)));
+    return () => ids.forEach(clearTimeout);
+  }, [key, count, ms, enabled]);
+  return s;
+}
+
+function Explain({ c }: { c: Commit }) {
+  const { llm, setSettings } = useApp();
+  const ai = llm.status === "reachable";
+  const e = useMemo(() => (ai ? explain(c) : heuristicExplain(c)), [c, ai]);
+  const total = useMemo(() => e.blocks.reduce((s, b) => s + countUnits(b.parts), 0), [e]);
+  const key = c.sha + e.mode;
+  const stream = useStream(total, key, { start: ai ? 1300 : 250, per: ai ? 34 : 14 });
+  const step = useSteps(key + stream.n, 3, 380, ai && stream.n === 0);
+  const steps = ["Reading diff · 3 hunks within budget", "Resolving citations against facts", "Writing explanation"];
+
+  let rem = stream.n;
+  const rendered: { b: Block; parts: ReturnType<typeof sliceParts>["parts"] }[] = [];
+  for (const b of e.blocks) {
+    if (rem <= 0) break;
+    const r = sliceParts(b.parts, rem);
+    rendered.push({ b, parts: r.parts });
+    rem -= r.used;
   }
 
   return (
-    <aside
-      className="flex w-[360px] shrink-0 flex-col overflow-y-auto border-l border-[var(--border)] bg-[var(--surface)] p-6"
-      aria-label="Commit inspector"
-    >
-      {row === null ? (
-        <p className="text-sm leading-relaxed text-[var(--muted)]">Pick a commit on the graph to read its story.</p>
-      ) : (
-        <>
-          <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--muted)]">Commit</p>
-          <p className="mt-2 break-all font-mono text-[11.5px] text-[var(--muted)]">{row.sha}</p>
-          <button
-            type="button"
-            onClick={() => void copySha(row.sha)}
-            className="mt-2 self-start rounded-[4px] border border-[var(--border)] px-2 py-1 text-[11px] font-medium hover:bg-[var(--surface-2)]"
-          >
-            {copied ? 'Copied' : 'Copy SHA'}
-          </button>
+    <div>
+      <div className="mb-3 flex items-center justify-between">
+        <Tag tone={ai ? "brand" : "neutral"}>{ai ? <><Sparkles size={11} />AI · {llm.model}</> : <><Info size={11} />Heuristic</>}</Tag>
+        <Button size="sm" variant="ghost" onClick={stream.restart} disabled={!stream.done && stream.n > 0}><RotateCw size={12} />Retry</Button>
+      </div>
 
-          <h2 className="mt-6 text-[20px] font-semibold leading-[1.25] tracking-[-0.011em]">{row.subject}</h2>
+      {!ai && (
+        <div className="mb-3 flex items-start gap-2 rounded-control-lg bg-hover px-3 py-2.5 text-[12.5px] leading-[18px] text-ink-2">
+          <Info size={14} className="mt-px shrink-0 text-ink-3" />
+          <span>No model is configured, so this shows verifiable facts only. <button onClick={() => setSettings(true)} className="text-brand underline-offset-2 hover:underline">Add a key</button> for a written explanation.</span>
+        </div>
+      )}
 
-          <dl className="mt-6 space-y-3 border-t border-[var(--border)] pt-4 text-[13px]">
-            <div>
-              <dt className="text-[11px] uppercase tracking-[0.06em] text-[var(--muted)]">Author</dt>
-              <dd className="mt-0.5">{row.author}</dd>
+      {ai && stream.n === 0 && (
+        <ol className="space-y-2 py-1" aria-live="polite">
+          {steps.map((t, i) => (
+            <li key={t} className={cn("flex items-center gap-2.5 text-[13px] transition-colors", i <= step ? "text-ink" : "text-ink-4")}>
+              <span className="grid size-4 place-items-center">{i < step ? <Check size={13} className="text-ok" strokeWidth={3} /> : i === step ? <span className="size-2 animate-pulse rounded-full bg-brand" /> : <span className="size-1.5 rounded-full bg-line-strong" />}</span>{t}
+            </li>
+          ))}
+        </ol>
+      )}
+
+      <div className="space-y-2.5 text-[14px] leading-[22px] text-ink">
+        {(() => {
+          const out: React.ReactNode[] = [];
+          let list: React.ReactNode[] = [];
+          const flush = (k: number) => { if (list.length) { out.push(<ul key={`ul${k}`} className="space-y-1.5 pl-1">{list}</ul>); list = []; } };
+          rendered.forEach(({ b, parts }, i) => {
+            if (b.kind === "li") list.push(<li key={i} className="flex gap-2.5"><span className="mt-[9px] size-1 shrink-0 rounded-full bg-ink-4" /><span><Parts parts={parts} /></span></li>);
+            else {
+              flush(i);
+              if (b.kind === "p") out.push(<p key={i}><Parts parts={parts} /></p>);
+              else out.push(<div key={i} className="flex gap-2.5 rounded-control-lg border-[0.5px] border-line bg-warn-soft/60 px-3 py-2.5 text-[13px] leading-5"><ShieldAlert size={15} className="mt-0.5 shrink-0 text-warn" /><div><div className="mb-0.5 text-[11px] font-semibold tracking-[0.04em] text-warn uppercase">Risk</div><Parts parts={parts} /></div></div>);
+            }
+          });
+          flush(999);
+          return out;
+        })()}
+        {!stream.done && stream.n > 0 && <span className="caret" />}
+      </div>
+
+      {stream.done && (
+        <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={SPRING} className="mt-4 space-y-1.5 border-t-[0.5px] border-line pt-3 text-[12.5px] text-ink-3">
+          <div className="flex items-center gap-1.5"><BadgeCheck size={14} className="text-ok" />{e.verified} citation{e.verified === 1 ? "" : "s"} verified against repository facts</div>
+          {e.dropped > 0 && <div className="flex items-center gap-1.5"><TriangleAlert size={13} className="text-warn" />{e.dropped} fabricated path removed before display</div>}
+        </motion.div>
+      )}
+    </div>
+  );
+}
+
+// ───────── Inspector ─────────
+export function Inspector() {
+  const { sha, selectCommit, file, setFile, bySha } = useApp();
+  const c = bySha[sha];
+  if (!c) return <div className="p-5 text-[13px] text-ink-3">This commit is not on the loaded graph.</div>;
+  const [tab, setTab] = useState<"explain" | "files">("explain");
+  const { copied, copy } = useCopy();
+  const s = stats(c);
+  useEffect(() => { if (file) setTab("files"); }, [file, sha]);
+  useEffect(() => { if (!file) setTab("explain"); }, [sha]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <aside className="flex h-full min-h-0 flex-col" aria-label="Commit inspector">
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={sha} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }} transition={{ type: "spring", bounce: 0, duration: 0.3 }} className="flex min-h-0 flex-1 flex-col">
+          <div className="shrink-0 px-5 pt-5">
+            <div className="flex items-center gap-2">
+              <button onClick={() => copy(c.sha)} className="press inline-flex h-6 items-center gap-1.5 rounded-tag bg-hover px-2 font-mono text-[12px] text-ink-2 hover:text-ink" aria-label="Copy SHA">
+                {c.sha.slice(0, 7)}{copied === c.sha ? <Check size={11} className="text-ok" /> : <Copy size={11} className="text-ink-4" />}
+              </button>
+              {c.isMerge && <Tag tone="info"><GitMerge size={11} />Merge</Tag>}
+              <Tag tone="neutral" className="font-mono">{c.branch}</Tag>
+              {c.tag && <Tag tone="warn">{c.tag}</Tag>}
             </div>
-            <div>
-              <dt className="text-[11px] uppercase tracking-[0.06em] text-[var(--muted)]">Date</dt>
-              <dd className="mt-0.5 font-mono text-[12px]">{new Date(row.date).toLocaleString()}</dd>
+            <h2 className="mt-3 text-[19px] leading-[26px] font-semibold tracking-[-0.02em] text-balance">{c.message}</h2>
+            <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-3">
+              <Avatar id={c.author} size={18} /><span className="text-ink-2">{AUTHORS[c.author]?.name ?? c.author}</span><span className="text-ink-4">·</span>{fmtDate(c.daysAgo)}
             </div>
-            <div>
-              <dt className="text-[11px] uppercase tracking-[0.06em] text-[var(--muted)]">Lane</dt>
-              <dd className="mt-0.5 font-mono text-[12px]">L{row.lane}</dd>
-            </div>
-            {row.isMerge && (
-              <div>
-                <dt className="text-[11px] uppercase tracking-[0.06em] text-[var(--muted)]">Kind</dt>
-                <dd className="mt-0.5">Merge commit</dd>
+            {c.parents.length > 0 && (
+              <div className="mt-3 flex items-center gap-1.5 text-[12.5px] text-ink-3">
+                <span>{c.parents.length > 1 ? "Parents" : "Parent"}</span>
+                {c.parents.map((p, i) => (
+                  <button key={p} onClick={() => selectCommit(p)} className="press h-5 rounded-tag border-[0.5px] border-line-strong bg-surface px-1.5 font-mono text-[11.5px] text-ink-2 hover:border-brand hover:text-brand">
+                    {p.slice(0, 7)}{c.isMerge && <span className="ml-1 text-ink-4">{i === 0 ? "first parent" : "merged"}</span>}
+                  </button>
+                ))}
               </div>
             )}
-          </dl>
-        </>
-      )}
+
+            <div className="mt-4 grid grid-cols-3 gap-2">
+              {[["Files", s.files, "text-ink"], ["Added", `+${s.add}`, "text-ok"], ["Removed", `−${s.del}`, "text-err"]].map(([k, v, cl]) => (
+                <div key={k as string} className="rounded-control-lg bg-hover px-3 py-2"><div className={cn("text-[17px] leading-6 font-semibold tracking-[-0.02em] tabular-nums", cl as string)}>{v}</div><div className="text-[11.5px] text-ink-3">{k}</div></div>
+              ))}
+            </div>
+            <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-hover"><motion.span className="bg-ok" initial={{ width: 0 }} animate={{ width: `${(s.add / (s.add + s.del || 1)) * 100}%` }} transition={SPRING} /><span className="flex-1 bg-err" /></div>
+
+            {c.isMerge && (
+              <div className="mt-3 flex items-start gap-2 rounded-control-lg bg-info-soft px-3 py-2 text-[12.5px] leading-[18px] text-info">
+                <GitMerge size={14} className="mt-px shrink-0" />Counts and files are the <strong className="font-semibold">first-parent diff</strong> — exactly what {c.parents[0]} gained from this merge.
+              </div>
+            )}
+            <Segmented className="mt-4" value={tab} onChange={setTab} options={[{ v: "explain", label: <span className="inline-flex items-center gap-1.5"><Sparkles size={12} />Explain</span> }, { v: "files", label: `Files · ${c.files.length}` }]} />
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-24">
+            {tab === "explain" ? <Explain key={c.sha} c={c} /> : (
+              <div className="space-y-2">
+                {c.files.map((f) => <FileRow key={f.path} sha={c.sha} f={f} open={file === f.path} onToggle={() => setFile(file === f.path ? null : f.path)} />)}
+                <p className="px-1 pt-1 text-[12px] text-ink-4">Patches load on demand and truncate at {LIMIT} lines.</p>
+              </div>
+            )}
+          </div>
+        </motion.div>
+      </AnimatePresence>
     </aside>
-  )
+  );
 }
