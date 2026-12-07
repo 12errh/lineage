@@ -1,9 +1,7 @@
-import { useMemo } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import { ArrowRight, Boxes, GitCommitHorizontal, MessageSquareQuote, ShieldCheck, Search, ArrowUpRight } from "lucide-react";
 import { useApp } from "../store";
-import { COMMITS, EDGES } from "../lib/data";
-import { edgePath, layoutLanes, laneColor } from "../lib/lanes";
+import shot from "../../assets/shot.png";
 import { IntakePanel, SAMPLES, useIntake } from "./Intake";
 import { Logo, SPRING } from "./ui";
 import { cn } from "../utils/cn";
@@ -14,43 +12,12 @@ const rise = (i: number) => ({
   transition: { type: "spring" as const, bounce: 0, duration: 0.7, delay: 0.08 * i },
 });
 
-function GraphPreview() {
-  const reduce = useReducedMotion();
-  const list = COMMITS.slice(0, 15);
-  const L = useMemo(() => layoutLanes(list), []); // eslint-disable-line react-hooks/exhaustive-deps
-  const o = { rowH: 34, laneW: 16, x0: 18, y0: 22 };
-  const w = o.x0 * 2 + (L.laneCount - 1) * o.laneW;
+function Showcase() {
   return (
-    <div className="gborder gborder-thick relative mx-auto w-full max-w-[860px] rounded-[20px] bg-white/[0.035] p-1.5 backdrop-blur-xl">
-      <div className="overflow-hidden rounded-[15px] bg-[#111110]/80">
-        <div className="flex h-10 items-center gap-2 border-b-[0.5px] border-white/10 px-4">
-          <span className="size-2.5 rounded-full bg-white/15" /><span className="size-2.5 rounded-full bg-white/15" /><span className="size-2.5 rounded-full bg-white/15" />
-          <span className="mx-auto font-mono text-[11.5px] text-white/40">12errh/zen-proxy · main</span>
-          <span className="w-10" />
-        </div>
-        <div className="relative px-2 py-2" style={{ height: o.y0 + list.length * o.rowH - 4 }}>
-          <svg className="absolute top-2 left-2" width={w} height={o.y0 + list.length * o.rowH} fill="none" aria-hidden>
-            {L.edges.map((e, i) => (
-              <motion.path key={i} d={edgePath(e, { ...o, y0: o.y0 - 12 })} stroke={laneColor(e.lane)} strokeWidth={2} strokeLinecap="round"
-                initial={reduce ? false : { pathLength: 0, opacity: 0 }} animate={{ pathLength: 1, opacity: 0.9 }}
-                transition={{ duration: 0.5, delay: 0.5 + e.fromRow * 0.06, ease: [0.4, 0, 0.2, 1] }} />
-            ))}
-            {L.rows.map((r, i) => (
-              <motion.circle key={r.sha} cx={o.x0 + r.lane * o.laneW} cy={o.y0 - 12 + i * o.rowH} r={COMMITS[i].isMerge ? 5 : 4} fill={COMMITS[i].isMerge ? "#111110" : laneColor(r.lane)} stroke={laneColor(r.lane)} strokeWidth={2}
-                initial={reduce ? false : { scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} style={{ transformOrigin: `${o.x0 + r.lane * o.laneW}px ${o.y0 - 12 + i * o.rowH}px` }}
-                transition={{ type: "spring", bounce: 0, duration: 0.4, delay: 0.55 + i * 0.06 }} />
-            ))}
-          </svg>
-          {list.map((c, i) => (
-            <motion.div key={c.sha} initial={reduce ? false : { opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ ...SPRING, delay: 0.55 + i * 0.06 }}
-              className="absolute right-2 left-2 flex items-center gap-3 text-[13px]" style={{ top: o.y0 - 12 + i * o.rowH - 12, height: 24, paddingLeft: w + 8 }}>
-              <span className="truncate text-white/85">{c.message}</span>
-              {c.isMerge && <span className="hidden h-[18px] items-center rounded-tag bg-white/10 px-1.5 text-[11px] text-white/60 sm:inline-flex">merge</span>}
-              <span className="ml-auto font-mono text-[11.5px] text-white/35">{c.sha}</span>
-            </motion.div>
-          ))}
-        </div>
-        <div className="pointer-events-none absolute inset-x-1.5 bottom-1.5 h-24 rounded-b-[15px] bg-gradient-to-t from-[#111110] to-transparent" />
+    <div className="gborder gborder-thick relative mx-auto w-full max-w-[1180px] rounded-[20px] bg-white/[0.035] p-1.5 backdrop-blur-xl">
+      <div className="overflow-hidden rounded-[15px] bg-[#111110]">
+        <img src={shot} width={1366} height={730} alt="Lineage workspace showing a real commit graph, module map, and cited explanation"
+          className="block w-full" />
       </div>
     </div>
   );
@@ -58,11 +25,11 @@ function GraphPreview() {
 
 const FEATURES = [
   { icon: GitCommitHorizontal, n: "01", title: "A real commit graph", body: "Lanes computed from parent links, not guessed. Merges visibly converge, and a merge's file list is exactly what it brought in.",
-    demo: <div className="flex items-center gap-1.5 font-mono text-[11.5px] text-white/50"><span className="rounded-tag bg-white/10 px-1.5 py-0.5 text-white/80">3d71a8b</span>merge · +4 files · first-parent</div> },
+    demo: <div className="flex items-center gap-1.5 font-mono text-[11.5px] text-white/50"><span className="rounded-tag bg-white/10 px-1.5 py-0.5 text-white/80">parent links</span>→ lanes · merges converge</div> },
   { icon: Boxes, n: "02", title: "A module map with receipts", body: "Dependencies come from import statements. Hover any edge to see the file, the line, and the specifier that created it.",
-    demo: <div className="font-mono text-[11.5px] text-white/50"><span className="text-white/80">{EDGES[0].evidence[0].file}:{EDGES[0].evidence[0].line}</span> → {EDGES[0].evidence[0].spec}</div> },
+    demo: <div className="font-mono text-[11.5px] text-white/50"><span className="text-white/80">file.ts:12</span> → import specifier</div> },
   { icon: MessageSquareQuote, n: "03", title: "Answers that cite their work", body: "Every claim links to a commit or a file. Citations are verified against the repo; unverifiable ones are dropped, not shown.",
-    demo: <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-white/60">added in <span className="inline-flex items-center gap-1 rounded-tag bg-white/10 px-1.5 py-0.5 font-mono text-white/85"><ShieldCheck size={11} className="text-[#7fd99a]" />9d5f3b7</span></div> },
+    demo: <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-white/60"><span className="inline-flex items-center gap-1 rounded-tag bg-white/10 px-1.5 py-0.5 font-mono text-white/85"><ShieldCheck size={11} className="text-[#7fd99a]" />verified citation</span>or refused</div> },
 ];
 
 export default function Landing() {
@@ -120,13 +87,13 @@ export default function Landing() {
 
         <motion.div {...rise(5)} className="mt-6 inline-flex items-center gap-2 font-mono text-[11.5px] text-white/35">
           <span className="relative flex size-1.5"><span className="absolute inset-0 rounded-full bg-[#7fd99a]" style={{ animation: "pulse-ring 2s ease-out infinite" }} /><span className="size-1.5 rounded-full bg-[#7fd99a]" /></span>
-          git {runtime.git || "—"} ✓ · {llm.status === "reachable" ? `${llm.provider} · ${llm.model} · reachable` : llm.status === "checking" ? "checking LLM…" : "LLM not configured"} · heuristic mode
+          git {runtime.git || "—"} ✓ · {llm.status === "reachable" ? `${llm.provider} · ${llm.model} · ready` : llm.status === "checking" ? "checking LLM…" : "LLM not configured · heuristic mode"}
         </motion.div>
       </header>
 
       <section className="relative z-10 px-6 pb-24" id="how">
         <motion.div initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: "-80px" }} transition={{ type: "spring", bounce: 0, duration: 0.9 }}>
-          <GraphPreview />
+          <Showcase />
         </motion.div>
       </section>
 
@@ -153,7 +120,7 @@ export default function Landing() {
 
       <footer className="landing-footer relative z-10 border-t-[0.5px] border-white/10">
         <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 py-8 text-[13px] text-white/40">
-          <div className="flex items-center gap-2"><Logo size={14} />Lineage · UI prototype</div>
+          <div className="flex items-center gap-2"><Logo size={14} />Lineage — read any repository like a story</div>
           <div>No LLM touches the graph or the module map. Ever.</div>
         </div>
       </footer>

@@ -34,8 +34,7 @@ const PHASES = [
 export const SAMPLES = [
   { label: "12errh/zen-proxy", url: "https://github.com/12errh/zen-proxy" },
   { label: "expressjs/express", url: "https://github.com/expressjs/express" },
-  { label: "acme/does-not-exist", url: "https://github.com/acme/does-not-exist" },
-  { label: "Not a URL", url: "zen proxy" },
+  { label: "pallets/flask", url: "https://github.com/pallets/flask" },
 ];
 
 export interface IntakeState {
