@@ -1,22 +1,21 @@
 import { BadgeCheck, FileText, GitCommitHorizontal, Boxes } from "lucide-react";
 import { useApp } from "../store";
-import { COMMITS, BY_SHA } from "../lib/data";
 import type { Part } from "../lib/ai";
 import { cn } from "../utils/cn";
 
-export function CiteChip({ type, v, verified = true }: { type: "sha" | "file" | "module"; v: string; verified?: boolean }) {
-  const { selectCommit, setView, selectModule, sha } = useApp();
+export function CiteChip({ type, v, verified = true, label }: { type: "sha" | "file" | "module"; v: string; verified?: boolean; label?: string }) {
+  const { selectCommit, setView, selectModule, sha, bySha, commits } = useApp();
   const Icon = type === "sha" ? GitCommitHorizontal : type === "file" ? FileText : Boxes;
   const go = () => {
     if (type === "sha") selectCommit(v);
     else if (type === "module") { setView("modules"); selectModule(v); }
     else {
-      const cur = BY_SHA[sha];
-      const target = cur.files.some((f) => f.path === v) ? cur : COMMITS.find((c) => c.files.some((f) => f.path === v));
+      const cur = bySha[sha];
+      const target = cur?.files.some((f) => f.path === v) ? cur : commits.find((c) => c.files.some((f) => f.path === v));
       if (target) selectCommit(target.sha, v);
     }
   };
-  const label = type === "file" ? v.split("/").slice(-2).join("/") : v;
+  const text = label ?? (type === "file" ? v.split("/").slice(-2).join("/") : v);
   return (
     <button
       onClick={go}
@@ -25,7 +24,7 @@ export function CiteChip({ type, v, verified = true }: { type: "sha" | "file" | 
         "border-line-strong bg-surface text-ink-2", type !== "module" && "font-mono text-[11.5px]")}
     >
       <Icon size={11} className="text-ink-4" />
-      {label}
+      {text}
       {verified && <BadgeCheck size={11} className="text-ok" />}
     </button>
   );

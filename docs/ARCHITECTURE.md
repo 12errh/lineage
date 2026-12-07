@@ -107,7 +107,7 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 | GET | `/api/repos/:id/modules` | graph + externals |
 | GET | `/api/repos/:id/modules/:moduleId` | module + blast radius + purpose |
 | GET | `/api/repos/:id/search` | `?q=&limit=` → ranked commits (subject > author > paths); limit ≤ 50 |
-| POST | `/api/repos/:id/explain/commit` | `{sha}` → SSE tokens → final `{text, citations, mode}` |
+| POST | `/api/repos/:id/explain/commit` | `{sha}` → SSE progress events → final `{text, citations, mode, confidence, cached}` |
 | POST | `/api/repos/:id/explain/range` | `{from,to}` → SSE progress → summary |
 | POST | `/api/repos/:id/chat` | `{question, scope}` → `{answer, citations, insufficient}` |
 
@@ -203,6 +203,8 @@ range:   if commits ≤ 40 → one pass over digests
 
 Prompt contract: describe *what changed*; state *why* only if the commit message says why; name files; no speculation; if the patch is truncated, say which files were not analysed.
 
+The route emits progress events, then a single final. A missing key, provider failure, or unverifiable answer falls back to a deterministic explanation built from the commit facts (mode `heuristic`), so every commit still answers with real files and ± counts. Only verified answers reach the disk cache.
+
 ## Caching and performance
 
 | Cost | Mitigation |
@@ -210,7 +212,7 @@ Prompt contract: describe *what changed*; state *why* only if the commit message
 | Clone | Full clone always (the evaluation limit is 50 MB); 180 s timeout. No partial clone: lazy blob fetches would fail offline and break per-commit line counts |
 | `git log` parse | three passes in parallel; 6.4k commits ≈ 4 s, 100k still seconds |
 | Diff per commit | lazy, per file, on demand |
-| LLM | disk cache keyed by `sha256(model|prompt)`; streaming so first token appears < 1.5 s |
+| LLM | disk cache keyed by `sha256(model|prompt)`; SSE progress while the provider works; deterministic heuristic when it is unavailable |
 | Rendering | graph capped at 1500 visible commits, with an explicit "showing newest 1500" note |
 
 ## Security

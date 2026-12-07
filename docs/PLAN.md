@@ -50,6 +50,7 @@ Slices 0–10 are the **shippable core**. 11–13 are required by the spec. 14 i
 - [x] Slice 7 — Module graph (six-module TS/Python/Java fixture; dependency-cruiser specifiers + own alias resolution; externals split; cycles once; 5 server tests + web flow test; zen-proxy renders 4 modules, 1 edge, Shell unsupported)
 - [x] Slice 8 — Module inspector and blast radius (reverse closure tested for transitivity, dedupe, cycles, ranking, empty result; panel shows files/LOC, both edge directions with evidence, blast-radius depth counts; browser: zen-proxy.mjs ← test and test → zen-proxy.mjs)
 - [x] Slice 9 — LLM plumbing (fake OpenAI-compatible server: JSON mode + one repair retry, 500 backoff, disk cache, verifier drops fabricated SHA/path, runtime override; Settings→AI loads live `/models` and applies without restart; health shows groq · openai/gpt-oss-120b · reachable; 12 new server tests + settings flow test)
+- [x] Slice 10 — Commit explanation (SSE progress then one verified final; provider down or no key falls back to a deterministic explanation with real files and ± counts; only verified answers enter the disk cache; Explain panel streams text and renders citation chips; 5 server tests + flow test; browser: zen-proxy `models.json` explained by groq, 1 verified citation)
 
 ---
 

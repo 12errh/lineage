@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { BadgeCheck, Check, ChevronRight, Copy, GitMerge, Info, RotateCw, ShieldAlert, Sparkles, TriangleAlert } from "lucide-react";
+import { BadgeCheck, Check, ChevronRight, Copy, GitMerge, Info, RotateCw, Sparkles, TriangleAlert } from "lucide-react";
 import { useApp } from "../store";
-import { AUTHORS, fmtDate, stats, type Commit, type FileChange } from "../lib/data";
-import { explain, heuristicExplain, type Block } from "../lib/ai";
+import { fmtDate, stats, type Commit, type FileChange } from "../lib/data";
+import { explainCommit, type Explanation as ExplanationResult } from "../lib/api";
 import { LIMIT, parsePatch } from "../lib/diff";
-import { Parts, countUnits, sliceParts } from "./Cites";
+import { CiteChip } from "./Cites";
 import { Avatar, Button, Segmented, SPRING, Skeleton, Tag, useCopy, useStream } from "./ui";
 import { cn } from "../utils/cn";
 
@@ -95,39 +95,38 @@ function useSteps(key: string, count: number, ms: number, enabled: boolean) {
 }
 
 function Explain({ c }: { c: Commit }) {
-  const { llm, setSettings } = useApp();
-  const ai = llm.status === "reachable";
-  const e = useMemo(() => (ai ? explain(c) : heuristicExplain(c)), [c, ai]);
-  const total = useMemo(() => e.blocks.reduce((s, b) => s + countUnits(b.parts), 0), [e]);
-  const key = c.sha + e.mode;
-  const stream = useStream(total, key, { start: ai ? 1300 : 250, per: ai ? 34 : 14 });
-  const step = useSteps(key + stream.n, 3, 380, ai && stream.n === 0);
-  const steps = ["Reading diff · 3 hunks within budget", "Resolving citations against facts", "Writing explanation"];
+  const { llm, setSettings, repo } = useApp();
+  const [state, setState] = useState<{ status: "loading" | "ready" | "error"; data?: ExplanationResult }>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
 
-  let rem = stream.n;
-  const rendered: { b: Block; parts: ReturnType<typeof sliceParts>["parts"] }[] = [];
-  for (const b of e.blocks) {
-    if (rem <= 0) break;
-    const r = sliceParts(b.parts, rem);
-    rendered.push({ b, parts: r.parts });
-    rem -= r.used;
-  }
+  useEffect(() => {
+    if (!repo) return;
+    const controller = new AbortController();
+    setState({ status: "loading" });
+    explainCommit(repo.id, c.sha, controller.signal)
+      .then((data) => setState({ status: "ready", data }))
+      .catch(() => { if (!controller.signal.aborted) setState({ status: "error" }); });
+    return () => controller.abort();
+  }, [repo, c.sha, attempt]);
+
+  const data = state.status === "ready" ? state.data : undefined;
+  const ai = data ? data.mode === "ai" : llm.status === "reachable";
+  const words = useMemo(() => (data ? data.text.split(/(\s+)/) : []), [data]);
+  const total = useMemo(() => (data ? data.text.split(/\s+/).filter(Boolean).length : 0), [data]);
+  const stream = useStream(total, `${c.sha}:${attempt}:${data?.mode ?? "pending"}`, { start: data?.mode === "ai" ? 120 : 0, per: 24 });
+  const visible = data ? words.slice(0, stream.n * 2).join("") : "";
+  const step = useSteps(`${c.sha}:${attempt}`, 3, 420, state.status === "loading");
+  const steps = ["Reading the diff within the prompt budget", "Resolving citations against repository facts", "Writing the explanation"];
+  const retry = () => setAttempt((value) => value + 1);
 
   return (
     <div>
       <div className="mb-3 flex items-center justify-between">
         <Tag tone={ai ? "brand" : "neutral"}>{ai ? <><Sparkles size={11} />AI · {llm.model}</> : <><Info size={11} />Heuristic</>}</Tag>
-        <Button size="sm" variant="ghost" onClick={stream.restart} disabled={!stream.done && stream.n > 0}><RotateCw size={12} />Retry</Button>
+        <Button size="sm" variant="ghost" onClick={retry} disabled={state.status === "loading"}><RotateCw size={12} />Retry</Button>
       </div>
 
-      {!ai && (
-        <div className="mb-3 flex items-start gap-2 rounded-control-lg bg-hover px-3 py-2.5 text-[12.5px] leading-[18px] text-ink-2">
-          <Info size={14} className="mt-px shrink-0 text-ink-3" />
-          <span>No model is configured, so this shows verifiable facts only. <button onClick={() => setSettings(true)} className="text-brand underline-offset-2 hover:underline">Add a key</button> for a written explanation.</span>
-        </div>
-      )}
-
-      {ai && stream.n === 0 && (
+      {state.status === "loading" && (
         <ol className="space-y-2 py-1" aria-live="polite">
           {steps.map((t, i) => (
             <li key={t} className={cn("flex items-center gap-2.5 text-[13px] transition-colors", i <= step ? "text-ink" : "text-ink-4")}>
@@ -137,30 +136,45 @@ function Explain({ c }: { c: Commit }) {
         </ol>
       )}
 
-      <div className="space-y-2.5 text-[14px] leading-[22px] text-ink">
-        {(() => {
-          const out: React.ReactNode[] = [];
-          let list: React.ReactNode[] = [];
-          const flush = (k: number) => { if (list.length) { out.push(<ul key={`ul${k}`} className="space-y-1.5 pl-1">{list}</ul>); list = []; } };
-          rendered.forEach(({ b, parts }, i) => {
-            if (b.kind === "li") list.push(<li key={i} className="flex gap-2.5"><span className="mt-[9px] size-1 shrink-0 rounded-full bg-ink-4" /><span><Parts parts={parts} /></span></li>);
-            else {
-              flush(i);
-              if (b.kind === "p") out.push(<p key={i}><Parts parts={parts} /></p>);
-              else out.push(<div key={i} className="flex gap-2.5 rounded-control-lg border-[0.5px] border-line bg-warn-soft/60 px-3 py-2.5 text-[13px] leading-5"><ShieldAlert size={15} className="mt-0.5 shrink-0 text-warn" /><div><div className="mb-0.5 text-[11px] font-semibold tracking-[0.04em] text-warn uppercase">Risk</div><Parts parts={parts} /></div></div>);
-            }
-          });
-          flush(999);
-          return out;
-        })()}
-        {!stream.done && stream.n > 0 && <span className="caret" />}
-      </div>
+      {state.status === "error" && (
+        <div className="flex items-start gap-2 rounded-control-lg border-[0.5px] border-line bg-surface px-3 py-2.5 text-[12.5px] leading-[18px] text-ink-2">
+          <TriangleAlert size={14} className="mt-px shrink-0 text-err" />
+          <span className="flex-1">The explanation could not be loaded. Check the server and retry.</span>
+          <Button size="sm" variant="ghost" onClick={retry}><RotateCw size={12} />Retry</Button>
+        </div>
+      )}
 
-      {stream.done && (
-        <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={SPRING} className="mt-4 space-y-1.5 border-t-[0.5px] border-line pt-3 text-[12.5px] text-ink-3">
-          <div className="flex items-center gap-1.5"><BadgeCheck size={14} className="text-ok" />{e.verified} citation{e.verified === 1 ? "" : "s"} verified against repository facts</div>
-          {e.dropped > 0 && <div className="flex items-center gap-1.5"><TriangleAlert size={13} className="text-warn" />{e.dropped} fabricated path removed before display</div>}
-        </motion.div>
+      {data && (
+        <>
+          <div className="whitespace-pre-line text-[14px] leading-[22px] text-ink">
+            {visible}
+            {!stream.done && stream.n > 0 && <span className="caret" />}
+          </div>
+
+          {stream.done && (
+            <>
+              <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                {data.citations.map((cite) => (
+                  <span key={cite.sha} className="inline-flex flex-wrap items-center gap-1">
+                    <CiteChip type="sha" v={cite.sha} label={cite.sha.slice(0, 7)} />
+                    {cite.files.slice(0, 4).map((file) => <CiteChip key={file} type="file" v={file} />)}
+                    {cite.files.length > 4 && <span className="text-[11.5px] text-ink-4">+{cite.files.length - 4} files</span>}
+                  </span>
+                ))}
+              </div>
+
+              <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={SPRING} className="mt-4 space-y-1.5 border-t-[0.5px] border-line pt-3 text-[12.5px] text-ink-3">
+                <div className="flex items-center gap-1.5"><BadgeCheck size={14} className="text-ok" />{data.citations.length} citation{data.citations.length === 1 ? "" : "s"} verified against repository facts</div>
+                {data.cached && <div className="flex items-center gap-1.5"><Info size={13} className="text-ink-4" />Served from the explanation cache</div>}
+                {data.mode === "heuristic" && (
+                  llm.status === "reachable"
+                    ? <div className="flex items-center gap-1.5"><TriangleAlert size={13} className="text-warn" />The model answer could not be verified, so facts only are shown.</div>
+                    : <div className="flex items-center gap-1.5"><Info size={13} className="text-ink-4" />No model is configured, so this shows verifiable facts only. <button onClick={() => setSettings(true)} className="text-brand underline-offset-2 hover:underline">Add a key</button></div>
+                )}
+              </motion.div>
+            </>
+          )}
+        </>
       )}
     </div>
   );
@@ -168,7 +182,7 @@ function Explain({ c }: { c: Commit }) {
 
 // ───────── Inspector ─────────
 export function Inspector() {
-  const { sha, selectCommit, file, setFile, bySha, details, loadDetail } = useApp();
+  const { sha, selectCommit, file, setFile, bySha, details, loadDetail, authors } = useApp();
   const c = bySha[sha];
   const [tab, setTab] = useState<"explain" | "files">("explain");
   const { copied, copy } = useCopy();
@@ -199,7 +213,7 @@ export function Inspector() {
             </div>
             <h2 className="mt-3 text-[19px] leading-[26px] font-semibold tracking-[-0.02em] text-balance">{c.message}</h2>
             <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-3">
-              <Avatar id={c.author} size={18} /><span className="text-ink-2">{AUTHORS[c.author]?.name ?? c.author}</span><span className="text-ink-4">·</span>{fmtDate(c.daysAgo)}
+              <Avatar id={c.author} size={18} /><span className="text-ink-2">{authors[c.author]?.name ?? c.author}</span><span className="text-ink-4">·</span>{fmtDate(c.daysAgo)}
             </div>
             {c.parents.length > 0 && (
               <div className="mt-3 flex items-center gap-1.5 text-[12.5px] text-ink-3">

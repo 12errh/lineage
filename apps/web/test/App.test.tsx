@@ -149,6 +149,11 @@ function stubFetch(): void {
     if (url === `/api/repos/repo-1/commits/${HEAD}`) return jsonResponse(DETAIL)
     if (url === `/api/repos/repo-1/commits/${PARENT}`) return jsonResponse(PARENT_DETAIL)
     if (url === `/api/repos/repo-1/commits/${HEAD}/diff?path=src%2Fcore.ts`) return jsonResponse(DIFF)
+    if (url === '/api/repos/repo-1/explain/commit' && init?.method === 'POST') {
+      expect(JSON.parse(String(init.body))).toEqual({ sha: HEAD })
+      const final = { sha: HEAD, text: 'The commit rewrites the core file src/core.ts.', citations: [{ sha: HEAD, files: ['src/core.ts'] }], mode: 'ai', confidence: 'high', cached: false }
+      return new Response(`event: progress\ndata: {}\n\nevent: progress\ndata: {}\n\nevent: final\ndata: ${JSON.stringify(final)}\n\n`, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+    }
     return jsonResponse({ error: { code: 'NOT_FOUND', message: 'missing', hint: '' } }, 404)
   }))
 }
@@ -270,6 +275,15 @@ describe('repository intake', () => {
     expect(reset.textContent).toBe('100%')
     fireEvent.click(screen.getByRole('button', { name: 'Fit to view' }))
     expect(reset.textContent).not.toBe('100%')
+  })
+
+  it('renders the served explanation with verified citations', async () => {
+    render(<App />)
+    await analyze()
+    fireEvent.click(await screen.findByRole('button', { name: /Open workspace/ }))
+    expect(await screen.findByText('The commit rewrites the core file src/core.ts.', undefined, { timeout: 3000 })).toBeTruthy()
+    expect(fetch).toHaveBeenCalledWith('/api/repos/repo-1/explain/commit', expect.objectContaining({ method: 'POST' }))
+    expect(await screen.findByText('1 citation verified against repository facts')).toBeTruthy()
   })
 
   it('rejects a non-GitHub URL without calling the API', () => {

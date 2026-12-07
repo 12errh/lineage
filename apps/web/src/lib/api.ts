@@ -54,6 +54,36 @@ export async function getModules(repoId: string): Promise<ModuleGraphResponse> {
   return body(await fetch(`/api/repos/${encodeURIComponent(repoId)}/modules`))
 }
 
+export interface Explanation {
+  sha: string
+  text: string
+  citations: Array<{ sha: string; files: string[] }>
+  mode: 'ai' | 'heuristic'
+  confidence: 'high' | 'low'
+  cached: boolean
+}
+
+/** SSE response: progress events are ignored, the last `final` event is the answer. */
+export async function explainCommit(repoId: string, sha: string, signal?: AbortSignal): Promise<Explanation> {
+  const response = await fetch(`/api/repos/${encodeURIComponent(repoId)}/explain/commit`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sha }),
+    signal,
+  })
+  if (!response.ok) return body<never>(response)
+  const text = await response.text()
+  let final: Explanation | null = null
+  for (const chunk of text.split('\n\n')) {
+    const event = /^event: (.+)$/m.exec(chunk)?.[1]
+    if (event !== 'final') continue
+    const data = /^data: (.+)$/m.exec(chunk)?.[1]
+    if (data) final = JSON.parse(data) as Explanation
+  }
+  if (!final) throw new ApiError('NETWORK', 'The explanation stream ended without a result.')
+  return final
+}
+
 export async function getCommitDetail(repoId: string, sha: string): Promise<CommitDetail> {
   return body(await fetch(`/api/repos/${encodeURIComponent(repoId)}/commits/${encodeURIComponent(sha)}`))
 }
