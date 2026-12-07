@@ -73,9 +73,9 @@ export default function Modules() {
     if (L.back.has(`${e.from}>${e.to}`) || b.y <= a.y) {
       const dx = NW / 2 + 54;
       const sgn = a.x >= W / 2 ? 1 : -1;
-      return `M${a.x + sgn * NW / 2} ${a.y}C${a.x + sgn * dx} ${a.y} ${b.x + sgn * dx} ${b.y} ${b.x + sgn * NW / 2} ${b.y}`;
+      return `M${a.x + sgn * NW / 2} ${a.y}C${a.x + sgn * dx} ${a.y} ${b.x + sgn * dx} ${b.y} ${b.x + sgn * (NW / 2 + 2)} ${b.y}`;
     }
-    const y1 = a.y + NH / 2, y2 = b.y - NH / 2, m = (y2 - y1) / 2;
+    const y1 = a.y + NH / 2, y2 = b.y - NH / 2 - 2, m = (y2 - y1) / 2;
     return `M${a.x} ${y1}C${a.x} ${y1 + m} ${b.x} ${y2 - m} ${b.x} ${y2}`;
   };
   const state = (e: ModuleEdge) => {
@@ -85,7 +85,7 @@ export default function Modules() {
     if (e.to === mod) return "in";
     return "dim";
   };
-  const stroke = { idle: "var(--line-strong)", hover: "var(--brand)", out: "#00818f", in: "#1656c6", dim: "var(--line)" } as const;
+  const stroke = { idle: "var(--line-strong)", hover: "var(--brand)", out: "#00818f", in: "#1656c6", dim: "var(--line)", cycle: "var(--warn)" } as const;
 
   return (
     <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_400px]">
@@ -124,17 +124,20 @@ export default function Modules() {
             className="relative cursor-grab active:cursor-grabbing" style={{ width: W, height: H }} onClick={() => !dragging.current && selectModule(null)}>
             <svg className="absolute inset-0" width={W} height={H} fill="none">
               <defs>
-                {(["out", "in", "idle", "dim", "hover"] as const).map((k) => (
-                  <marker key={k} id={`ar-${k}`} viewBox="0 0 8 8" refX="6" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1L6 4L1 7" stroke={stroke[k]} strokeWidth="1.4" fill="none" strokeLinecap="round" strokeLinejoin="round" /></marker>
+                {(["out", "in", "idle", "dim", "hover", "cycle"] as const).map((k) => (
+                  <marker key={k} id={`ar-${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+                    <path d="M1.6 1.6 L8.9 5 L1.6 8.4 Z" fill={stroke[k]} stroke={stroke[k]} strokeWidth="0.6" strokeLinejoin="round" />
+                  </marker>
                 ))}
               </defs>
               {edges.map((e, i) => {
                 const st = state(e);
                 const cycle = isCycleEdge(edges, e);
                 const d = path(e);
+                const arrow = cycle && st === "idle" ? "cycle" : st;
                 return (
                   <g key={`${e.from}>${e.to}`}>
-                    <motion.path d={d} stroke={cycle && st === "idle" ? "var(--warn)" : stroke[st]} strokeWidth={st === "idle" || st === "dim" ? 1.5 : 2.25} strokeDasharray={cycle ? "5 4" : undefined} markerEnd={`url(#ar-${st})`}
+                    <motion.path d={d} stroke={cycle && st === "idle" ? "var(--warn)" : stroke[st]} strokeWidth={st === "idle" || st === "dim" ? 1.5 : 2.25} strokeDasharray={cycle ? "5 4" : undefined} markerEnd={`url(#ar-${arrow})`}
                       initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: 1, opacity: st === "dim" ? 0.35 : 1 }} transition={{ duration: 0.6, delay: 0.2 + i * 0.03, ease: [0.4, 0, 0.2, 1] }} />
                     <path d={d} stroke="transparent" strokeWidth={16} style={{ cursor: "help" }}
                       onMouseMove={(ev) => { const r = wrap.current!.getBoundingClientRect(); setHover({ e, x: ev.clientX - r.left, y: ev.clientY - r.top }); }}
