@@ -1,11 +1,9 @@
 import { useId, useRef, type ReactNode } from "react";
 import {
   motion,
-  useMotionTemplate,
   useMotionValue,
   useReducedMotion,
   useScroll,
-  useSpring,
   useTransform,
 } from "motion/react";
 import { cn } from "../utils/cn";
@@ -62,26 +60,22 @@ function ServiceCard({
   const headingId = useId();
   const isLast = index === total - 1;
 
-  const mouseX = useMotionValue(0);
-  const mouseY = useMotionValue(0);
-  const spotlightBg = useMotionTemplate`radial-gradient(520px circle at ${mouseX}px ${mouseY}px, ${SPOTLIGHT}, transparent 75%)`;
+  const spotlightX = useMotionValue(-520);
+  const spotlightY = useMotionValue(-520);
 
   const { scrollYProgress } = useScroll({
     target: cardRef,
     offset: ["start start", "end start"],
   });
-  const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 150,
-    damping: 26,
-    mass: 0.25,
-  });
 
+  // Lenis already smooths the scroll stream; a second spring here would add
+  // visible trailing behind the finger while the cards dim and lift.
   const shouldDim = !prefersReducedMotion && !isLast;
-  const overlayOpacity = useTransform(smoothProgress, [0.08, 0.88], shouldDim ? [0, 1] : [0, 0]);
-  const cardScale = useTransform(smoothProgress, [0.08, 0.92], shouldDim ? [1, 0.968] : [1, 1]);
-  const cardY = useTransform(smoothProgress, [0.08, 0.92], shouldDim ? [0, -14] : [0, 0]);
+  const overlayOpacity = useTransform(scrollYProgress, [0.08, 0.88], shouldDim ? [0, 1] : [0, 0]);
+  const cardScale = useTransform(scrollYProgress, [0.08, 0.92], shouldDim ? [1, 0.968] : [1, 1]);
+  const cardY = useTransform(scrollYProgress, [0.08, 0.92], shouldDim ? [0, -14] : [0, 0]);
   const numberParallaxY = useTransform(
-    smoothProgress,
+    scrollYProgress,
     [0, 1],
     prefersReducedMotion ? [0, 0] : [0, -24],
   );
@@ -90,11 +84,11 @@ function ServiceCard({
     <li ref={cardRef} className="sticky top-0 list-none" style={{ zIndex: index + 1 }}>
       <motion.article
         aria-labelledby={headingId}
-        onMouseMove={(event) => {
+        onPointerMove={(event) => {
           if (prefersReducedMotion) return;
           const rect = event.currentTarget.getBoundingClientRect();
-          mouseX.set(event.clientX - rect.left);
-          mouseY.set(event.clientY - rect.top);
+          spotlightX.set(event.clientX - rect.left - 520);
+          spotlightY.set(event.clientY - rect.top - 520);
         }}
         style={{ scale: cardScale, y: cardY, transformOrigin: "top center" }}
         className={cn(
@@ -111,15 +105,19 @@ function ServiceCard({
         {!prefersReducedMotion && (
           <motion.div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-[1] opacity-0 transition-opacity duration-500 group-hover:opacity-100"
-            style={{ background: spotlightBg }}
+            className="pointer-events-none absolute top-0 left-0 z-[1] h-[1040px] w-[1040px] rounded-full opacity-0 transition-opacity duration-300 group-hover:opacity-100 group-hover:[will-change:transform]"
+            style={{
+              x: spotlightX,
+              y: spotlightY,
+              background: `radial-gradient(circle, ${SPOTLIGHT} 0%, transparent 55%)`,
+            }}
           />
         )}
         <NoiseTextureOverlay />
         <motion.div
           aria-hidden="true"
           style={{ opacity: overlayOpacity }}
-          className="pointer-events-none absolute inset-0 z-20 bg-[#050507]/65 backdrop-blur-[1.5px]"
+          className="pointer-events-none absolute inset-0 z-20 bg-[#050507]/70"
         />
 
         <div className="relative z-10 mx-auto grid w-full max-w-[1440px] grid-cols-1 gap-y-7 px-6 pt-9 pb-16 sm:px-10 sm:pt-11 sm:pb-24 md:grid-cols-12 md:gap-x-8">
@@ -234,11 +232,6 @@ export function StickyServicesStack({
     target: containerRef,
     offset: ["start start", "end end"],
   });
-  const scaleX = useSpring(scrollYProgress, {
-    stiffness: 180,
-    damping: 30,
-    restDelta: 0.001,
-  });
 
   return (
     <section
@@ -250,7 +243,7 @@ export function StickyServicesStack({
       {!prefersReducedMotion && (
         <motion.div
           aria-hidden="true"
-          style={{ scaleX }}
+          style={{ scaleX: scrollYProgress }}
           className="sticky top-0 z-50 h-[2px] w-full origin-left bg-gradient-to-r from-[#d8d4c8]/20 via-[#d8d4c8]/80 to-[#d8d4c8]/20"
         />
       )}

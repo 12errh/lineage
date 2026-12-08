@@ -57,10 +57,15 @@ export function AsciiDitherMedia({
     let cols = 0;
     let rows = 0;
     let dpr = 1;
+    let cssWidth = 0;
+    let cssHeight = 0;
     let imageLum: Float32Array | null = null;
     const cursor = { x: -1e4, y: -1e4, tx: -1e4, ty: -1e4 };
     let raf = 0;
     let t = 0;
+    let visible = true;
+    let running = false;
+    let lastFrame = 0;
     // bumped on every sampleImage() dispatch so a late-resolving onload from
     // a superseded resize (rapid window-resize) can detect it's stale and
     // bail instead of writing imageLum sized to an out-of-date cols/rows
@@ -69,6 +74,8 @@ export function AsciiDitherMedia({
     const resize = () => {
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       const { width, height } = canvas.getBoundingClientRect();
+      cssWidth = width;
+      cssHeight = height;
       canvas.width = width * dpr;
       canvas.height = height * dpr;
       cols = Math.ceil(width / cellSize);
@@ -126,8 +133,8 @@ export function AsciiDitherMedia({
     };
 
     const draw = () => {
-      const { width, height } = canvas.getBoundingClientRect();
-      ctx.clearRect(0, 0, width, height);
+      if (!cssWidth || !cssHeight) return;
+      ctx.clearRect(0, 0, cssWidth, cssHeight);
       ctx.fillStyle = fg;
       // ease cursor for a trailing resolve
       cursor.x += (cursor.tx - cursor.x) * 0.12;
@@ -174,10 +181,32 @@ export function AsciiDitherMedia({
       ctx.globalAlpha = 1;
     };
 
-    const loop = () => {
-      t += 0.028;
+    // Ambient noise does not need 60 paints a second. 30 is visually
+    // indistinguishable here and leaves the main thread free while scrolling.
+    const FRAME_MS = 1000 / 30;
+    const frame = (now: number) => {
+      if (!running) return;
+      raf = requestAnimationFrame(frame);
+      if (now - lastFrame < FRAME_MS) return;
+      const delta = lastFrame ? Math.min(64, now - lastFrame) : 16.67;
+      lastFrame = now;
+      t += delta * 0.0017;
       draw();
-      raf = requestAnimationFrame(loop);
+    };
+    const start = () => {
+      if (reduced || running || !visible || document.hidden) return;
+      running = true;
+      lastFrame = performance.now();
+      raf = requestAnimationFrame(frame);
+    };
+    const stop = () => {
+      running = false;
+      cancelAnimationFrame(raf);
+      raf = 0;
+    };
+    const onVisibility = () => {
+      if (document.hidden) stop();
+      else start();
     };
 
     // Listen window-level: the hero copy sits above the canvas, and the field
@@ -202,22 +231,38 @@ export function AsciiDitherMedia({
       attributeFilter: ["class"],
     });
 
+    const io =
+      typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver(
+            ([entry]) => {
+              visible = entry?.isIntersecting ?? true;
+              if (visible) start();
+              else stop();
+            },
+            { rootMargin: "120px" },
+          );
+    io?.observe(canvas);
+
     resize();
     window.addEventListener("resize", onResize);
     window.addEventListener("pointermove", onPointer);
     window.addEventListener("blur", onLeave);
+    document.addEventListener("visibilitychange", onVisibility);
     if (reduced) {
       draw(); // single static frame
     } else {
-      raf = requestAnimationFrame(loop);
+      start();
     }
     return () => {
-      cancelAnimationFrame(raf);
+      stop();
+      io?.disconnect();
       mo.disconnect();
       if (resizeTimer) clearTimeout(resizeTimer);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("pointermove", onPointer);
       window.removeEventListener("blur", onLeave);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [mode, src, cellSize, cursorRadius]);
 

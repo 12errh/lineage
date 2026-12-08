@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CommitDetail, CommitsResponse, FileDiff, InsightsResponse, ModuleGraphResponse, SearchResponse } from '@raswar/shared'
 import App from '../src/App'
@@ -199,6 +199,8 @@ beforeEach(() => {
   localStorage.clear()
   vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(null)
   Element.prototype.scrollIntoView = vi.fn()
+  vi.stubGlobal('scrollTo', vi.fn())
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null as never)
   vi.stubGlobal('ResizeObserver', class {
     observe(): void {}
     unobserve(): void {}
@@ -229,6 +231,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  cleanup()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })

@@ -1,4 +1,6 @@
+import { useEffect, useRef } from "react";
 import { motion } from "motion/react";
+import Lenis from "lenis";
 import { ArrowRight, ArrowUpRight, Search } from "lucide-react";
 import { useApp } from "../store";
 import { IntakePanel, SAMPLES, useIntake } from "./Intake";
@@ -6,28 +8,117 @@ import { Logo } from "./ui";
 import { cn } from "../utils/cn";
 import { AsciiDitherMedia } from "./AsciiDitherBackground";
 import { LandingFeatures } from "./LandingFeatures";
+import HalftoneWordmarkFooter from "./ui/halftone-wordmark-footer";
 
 // A coarser cell keeps the glyph count (and fill rate) sane on phones.
 const CELL_SIZE = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 768px)").matches ? 22 : 15;
 
+const FOOTER_COLUMNS = [
+  {
+    title: "Product",
+    links: [
+      { label: "Analyze a repository", href: "#intake-panel" },
+      { label: "Try zen-proxy", href: SAMPLES[0].url },
+    ],
+  },
+  {
+    title: "Source",
+    links: [
+      { label: "GitHub", href: "https://github.com/12errh/lineage" },
+      { label: "README", href: "https://github.com/12errh/lineage#readme" },
+      { label: "MIT license", href: "https://github.com/12errh/lineage/blob/main/LICENSE" },
+    ],
+  },
+  {
+    title: "Docs",
+    links: [
+      { label: "PRD", href: "https://github.com/12errh/lineage/blob/main/docs/PRD.md" },
+      { label: "Architecture", href: "https://github.com/12errh/lineage/blob/main/docs/ARCHITECTURE.md" },
+      { label: "Plan", href: "https://github.com/12errh/lineage/blob/main/docs/PLAN.md" },
+    ],
+  },
+];
+
 const rise = (i: number) => ({
-  initial: { opacity: 0, y: 18, filter: "blur(8px)" },
+  initial: { opacity: 0, y: 16, filter: "blur(6px)" },
   animate: { opacity: 1, y: 0, filter: "blur(0px)" },
-  transition: { type: "spring" as const, bounce: 0, duration: 0.7, delay: 0.08 * i },
+  transition: { type: "spring" as const, bounce: 0, duration: 0.66, delay: 0.07 * i },
 });
 
 export default function Landing() {
   const { enterWorkspace } = useApp();
   const intake = useIntake();
+  const landingRef = useRef<HTMLDivElement>(null);
+  const lenisRef = useRef<Lenis | null>(null);
+
+  useEffect(() => {
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+    if (reduced) return;
+
+    const lenis = new Lenis({
+      autoRaf: true,
+      lerp: 0.1,
+      wheelMultiplier: 0.9,
+      touchMultiplier: 1.2,
+      smoothWheel: true,
+      syncTouch: false,
+      anchors: false,
+    });
+    lenisRef.current = lenis;
+
+    const root = landingRef.current;
+    const onClick = (event: MouseEvent) => {
+      if (!(event.target instanceof Element)) return;
+
+      // The supplied footer owns its own back-to-top handler; take it over so
+      // native smooth scrolling cannot fight Lenis for the scroll position.
+      if (event.target.closest(".hwf-up")) {
+        event.preventDefault();
+        event.stopPropagation();
+        lenis.scrollTo(0, { duration: 1.1 });
+        return;
+      }
+
+      const anchor = event.target.closest<HTMLAnchorElement>('a[href^="#"]');
+      if (!anchor) return;
+      const selector = anchor.getAttribute("href");
+      if (!selector || selector === "#") return;
+      const target = document.querySelector<HTMLElement>(selector);
+      if (!target) return;
+      event.preventDefault();
+      lenis.scrollTo(target, { offset: selector === "#intake-panel" ? 0 : -24, duration: 1.05 });
+    };
+    root?.addEventListener("click", onClick, true);
+
+    return () => {
+      root?.removeEventListener("click", onClick, true);
+      lenis.destroy();
+      lenisRef.current = null;
+    };
+  }, []);
+
   const open = () => { if (intake.repo) enterWorkspace(intake.repo); };
   const revealIntake = () => {
-    const behavior = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth";
-    window.setTimeout(() => document.getElementById("intake-panel")?.scrollIntoView({ behavior, block: "center" }), 120);
+    window.setTimeout(() => {
+      const target = document.getElementById("intake-panel");
+      if (!target) return;
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+      if (lenisRef.current && !reduced) {
+        const centerOffset = (window.innerHeight - target.offsetHeight) / 2;
+        lenisRef.current.scrollTo(target, {
+          offset: centerOffset,
+          duration: 1.05,
+          easing: (x) => 1 - Math.pow(1 - x, 4),
+        });
+      } else {
+        target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+      }
+    }, 120);
   };
   const analyze = (u?: string) => { intake.submit(u); revealIntake(); };
 
   return (
-    <div className="hero-bg grain relative min-h-screen overflow-x-clip text-white">
+    <div ref={landingRef} className="hero-bg grain relative min-h-screen overflow-x-clip text-white">
       <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-[760px] overflow-hidden [mask-image:linear-gradient(to_bottom,#000_0%,#000_58%,transparent_100%)]">
         <AsciiDitherMedia
           mode="ascii"
@@ -75,18 +166,29 @@ export default function Landing() {
           ))}
         </motion.div>
 
-        <IntakePanel intake={intake} onOpen={open} />
+        <div id="intake-panel" className="scroll-mt-24">
+          <IntakePanel intake={intake} onOpen={open} />
+        </div>
 
       </header>
 
       <LandingFeatures />
 
-      <footer className="landing-footer relative z-10 border-t-[0.5px] border-white/10">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-4 px-6 py-8 text-[13px] text-white/40">
-          <div className="flex items-center gap-2"><Logo size={14} />Lineage — read any repository like a story</div>
-          <div>No LLM touches the graph or the module map. Ever.</div>
-        </div>
-      </footer>
+      <HalftoneWordmarkFooter
+        wordmark="lineage"
+        label="Lineage"
+        meta="©2026 · Read any repository like a story"
+        columns={FOOTER_COLUMNS}
+        preset="night"
+        palette={{ background: "#0b0b0a", ink: "#e9e4da", warm: "#7fd0d9" }}
+        height="clamp(360px, 52vw, 560px)"
+        dotGap={6}
+        radius={90}
+        grain={0.55}
+        fontFamily='"Host Grotesk", ui-sans-serif, system-ui, sans-serif'
+        fontWeight={700}
+        className="relative z-10 border-t-[0.5px] border-white/10"
+      />
     </div>
   );
 }

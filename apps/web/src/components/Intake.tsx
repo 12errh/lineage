@@ -158,7 +158,6 @@ export function IntakePanel({ intake, onOpen }: { intake: IntakeState; onOpen: (
     <AnimatePresence mode="popLayout" initial={false}>
       {status !== "idle" && (
         <motion.div
-          id="intake-panel"
           key={status === "running" ? "run" : status}
           layout
           initial={{ opacity: 0, y: 14, scale: 0.98, filter: "blur(6px)" }}

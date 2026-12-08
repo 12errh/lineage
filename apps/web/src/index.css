@@ -156,6 +156,13 @@
   * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--sand-400) 60%, transparent) transparent; }
 }
 
+/* ── Lenis smooth scrolling (landing only) ── */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-smooth [data-lenis-prevent] { overscroll-behavior: contain; }
+.lenis.lenis-stopped { overflow: hidden; }
+.lenis.lenis-scrolling iframe { pointer-events: none; }
+
 /* ── Press feedback: instant on pointer-down, never wait for release ── */
 .press { transition: transform 120ms cubic-bezier(0.4, 0, 0.2, 1), background-color 150ms, border-color 150ms, color 150ms, opacity 150ms; }
 .press:active:not(:disabled) { transform: scale(0.97); transition-duration: 60ms; }
