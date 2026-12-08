@@ -176,8 +176,12 @@ export interface Hotspot {
   path: string
   commits: number
   churn: number
+  additions: number
+  deletions: number
   authors: string[]
   sha: string
+  /** Date of the most recent commit touching this file. */
+  date: string
 }
 
 export interface CoChangePair {
@@ -185,6 +189,11 @@ export interface CoChangePair {
   b: string
   n: number
   ratio: number
+  /** How many commits changed each side of the pair. */
+  aEdits: number
+  bEdits: number
+  /** Most recent commit that changed both files. */
+  sha: string
 }
 
 export interface LearningStep {

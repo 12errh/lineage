@@ -79,8 +79,8 @@ const MODULES: ModuleGraphResponse = {
 
 const INSIGHTS: InsightsResponse = {
   repoId: 'repo-1',
-  hotspots: [{ path: 'src/core.ts', commits: 2, churn: 15, authors: ['Ada Lovelace'], sha: HEAD }],
-  cochanges: [{ a: 'src/core.ts', b: 'src/cli.ts', n: 3, ratio: 1 }],
+  hotspots: [{ path: 'src/core.ts', commits: 2, churn: 15, additions: 12, deletions: 3, authors: ['Ada Lovelace'], sha: HEAD, date: '2026-12-06T10:00:00Z' }],
+  cochanges: [{ a: 'src/core.ts', b: 'src/cli.ts', n: 3, ratio: 1, aEdits: 3, bEdits: 3, sha: HEAD }],
   learningPath: [
     { id: 'app', depth: 0, fanIn: 0, fanOut: 1, churn: 15 },
     { id: 'lib', depth: 1, fanIn: 1, fanOut: 0, churn: 0 },
@@ -366,9 +366,10 @@ describe('repository intake', () => {
     expect((await screen.findAllByAltText('Ada Lovelace')).length).toBeGreaterThan(0)
 
     fireEvent.click(screen.getByRole('button', { name: 'Insights' }))
-    expect((await screen.findAllByText('src/core.ts')).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText('core.ts')).length).toBeGreaterThan(0)
     expect(fetch).toHaveBeenCalledWith('/api/repos/repo-1/insights')
-    expect(screen.getByText('3×')).toBeTruthy()
+    expect(screen.getByText('3 shared commits')).toBeTruthy()
+    expect(screen.getByText('Follow the imports')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: /Entry point/ }))
     expect(await screen.findByText('← All modules')).toBeTruthy()

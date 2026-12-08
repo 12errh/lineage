@@ -51,15 +51,16 @@ describe('findHotspots', () => {
   it('ranks by churn, ignores merges and lockfiles, and keeps authors', () => {
     const hot = findHotspots(COMMITS)
     expect(hot.map((h) => h.path)).toEqual(['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/d.ts'])
-    expect(hot[0]).toMatchObject({ path: 'src/a.ts', commits: 3, churn: 17, authors: ['Ada'] })
+    expect(hot[0]).toMatchObject({ path: 'src/a.ts', commits: 3, churn: 17, additions: 14, deletions: 3, authors: ['Ada'] })
     expect(hot[0]?.sha).toBe('c1')
+    expect(hot[0]?.date).toBe('2026-01-01T00:00:00Z')
   })
 })
 
 describe('findCoChanges', () => {
   it('keeps pairs edited together at least three times and reports confidence', () => {
     const pairs = findCoChanges(COMMITS)
-    expect(pairs).toEqual([{ a: 'src/a.ts', b: 'src/b.ts', n: 3, ratio: 1 }])
+    expect(pairs).toEqual([{ a: 'src/a.ts', b: 'src/b.ts', n: 3, ratio: 1, aEdits: 3, bEdits: 3, sha: 'c1' }])
   })
 
   it('excludes pairs below the co-edit threshold', () => {

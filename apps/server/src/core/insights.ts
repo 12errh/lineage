@@ -9,7 +9,15 @@ const MAX_FILES_PER_COMMIT = 200
 
 /** Files ranked by churn (lines added + removed) over non-merge commits. */
 export function findHotspots(commits: CommitFact[], limit = HOTSPOT_LIMIT): Hotspot[] {
-  const files = new Map<string, { commits: number; churn: number; authors: string[]; sha: string }>()
+  const files = new Map<string, {
+    commits: number
+    churn: number
+    additions: number
+    deletions: number
+    authors: string[]
+    sha: string
+    date: string
+  }>()
 
   for (const commit of commits) {
     if (commit.isMerge) continue
@@ -17,9 +25,19 @@ export function findHotspots(commits: CommitFact[], limit = HOTSPOT_LIMIT): Hots
     for (const file of commit.files) {
       if (seen.has(file.path) || LOCKFILES.test(file.path)) continue
       seen.add(file.path)
-      const entry = files.get(file.path) ?? { commits: 0, churn: 0, authors: [], sha: commit.sha }
+      const entry = files.get(file.path) ?? {
+        commits: 0,
+        churn: 0,
+        additions: 0,
+        deletions: 0,
+        authors: [],
+        sha: commit.sha,
+        date: commit.date,
+      }
       entry.commits += 1
       entry.churn += file.additions + file.deletions
+      entry.additions += file.additions
+      entry.deletions += file.deletions
       if (!entry.authors.includes(commit.author.name)) entry.authors.push(commit.author.name)
       files.set(file.path, entry)
     }
@@ -34,7 +52,7 @@ export function findHotspots(commits: CommitFact[], limit = HOTSPOT_LIMIT): Hots
 /** File pairs edited in the same commit at least three times; ratio = co-edits / rarer file's edits. */
 export function findCoChanges(commits: CommitFact[], minimum = MIN_CO_EDITS, limit = COCHANGE_LIMIT): CoChangePair[] {
   const edits = new Map<string, number>()
-  const pairs = new Map<string, number>()
+  const pairs = new Map<string, { n: number; sha: string }>()
 
   for (const commit of commits) {
     if (commit.isMerge || commit.files.length < 2 || commit.files.length > MAX_FILES_PER_COMMIT) continue
@@ -43,19 +61,23 @@ export function findCoChanges(commits: CommitFact[], minimum = MIN_CO_EDITS, lim
     for (let i = 0; i < paths.length; i += 1) {
       for (let j = i + 1; j < paths.length; j += 1) {
         const key = `${paths[i]}\u0000${paths[j]}`
-        pairs.set(key, (pairs.get(key) ?? 0) + 1)
+        const entry = pairs.get(key) ?? { n: 0, sha: commit.sha }
+        entry.n += 1
+        pairs.set(key, entry)
       }
     }
   }
 
   return [...pairs.entries()]
-    .filter(([, n]) => n >= minimum)
-    .map(([key, n]) => {
+    .filter(([, entry]) => entry.n >= minimum)
+    .map(([key, entry]) => {
       const split = key.indexOf('\u0000')
       const a = key.slice(0, split)
       const b = key.slice(split + 1)
-      const rarer = Math.min(edits.get(a) ?? n, edits.get(b) ?? n)
-      return { a, b, n, ratio: Math.round((n / rarer) * 100) / 100 }
+      const aEdits = edits.get(a) ?? entry.n
+      const bEdits = edits.get(b) ?? entry.n
+      const rarer = Math.min(aEdits, bEdits)
+      return { a, b, n: entry.n, ratio: Math.round((entry.n / rarer) * 100) / 100, aEdits, bEdits, sha: entry.sha }
     })
     .sort((x, y) => y.n - x.n || y.ratio - x.ratio || x.a.localeCompare(y.a) || x.b.localeCompare(y.b))
     .slice(0, limit)
