@@ -4,6 +4,7 @@ import type { CommitFact } from '../core/gitFacts'
 import type { ModuleInfo } from '@raswar/shared'
 import { answerScoped, isSummaryQuestion, MAX_QUESTION, overviewCommits, searchPhrase, type Retrieved } from '../core/chat'
 import { pickaxeNeedle } from '../core/pickaxe'
+import { RangeError, resolveRange, type ResolvedRange } from '../core/range'
 import { AppError } from '../errors'
 import type { RepoStore } from '../repos/store'
 
@@ -18,6 +19,11 @@ function isScope(value: unknown): value is ChatScope {
   if (kind === 'global') return true
   if (kind === 'commit') return typeof (value as { sha?: unknown }).sha === 'string'
   if (kind === 'module') return typeof (value as { id?: unknown }).id === 'string'
+  if (kind === 'range') {
+    return 'from' in value && 'to' in value
+      && typeof value.from === 'string' && typeof value.to === 'string'
+      && value.from !== '' && value.to !== ''
+  }
   return false
 }
 
@@ -37,8 +43,18 @@ export async function chatRoutes(app: FastifyInstance, options: { store: RepoSto
 
     let commit: CommitFact | undefined
     let module: ModuleInfo | undefined
+    let range: ResolvedRange | undefined
     let graph
     let retrieved: Retrieved | undefined
+
+    if (scope.kind === 'range') {
+      try {
+        range = await resolveRange(options.store.repoDir(id), facts, scope.from, scope.to)
+      } catch (error) {
+        if (error instanceof RangeError) throw new AppError(error.code, error.message)
+        throw error
+      }
+    }
 
     if (scope.kind === 'commit') {
       const sha = scope.sha.trim().toLowerCase()
@@ -94,6 +110,7 @@ export async function chatRoutes(app: FastifyInstance, options: { store: RepoSto
       scope,
       commit,
       module,
+      range,
       retrieved,
       searched: facts.commits.length,
       question: body.question.trim(),

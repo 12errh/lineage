@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronRight, CircleOff, FileCode2, Flame, Hand, Maximize2, Minus, Package, Plus, RefreshCcw, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ChevronRight, CircleOff, FileCode2, Flame, Hand, Maximize2, Minus, Package, Plus, RefreshCcw, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
 import { useApp } from "../store";
-import type { ModuleEdge } from "@raswar/shared";
+import type { ModuleEdge, ModulePurpose } from "@raswar/shared";
+import { getModulePurpose } from "../lib/api";
 import { blastRadius, dependedOnBy, dependsOn, isCycleEdge, layoutModules } from "../lib/graph";
 import { Segmented, Skeleton, SPRING, Tag } from "./ui";
 import { cn } from "../utils/cn";
@@ -194,13 +195,35 @@ export default function Modules() {
 }
 
 function ModulePanel() {
-  const { mod, selectModule, modules: data } = useApp();
+  const { repo, mod, selectModule, modules: data } = useApp();
   const [open, setOpen] = useState<string | null>(null);
+  const [purpose, setPurpose] = useState<ModulePurpose | null>(null);
+  const [purposeState, setPurposeState] = useState<"idle" | "loading" | "error">("idle");
+  const purposeCache = useRef(new Map<string, ModulePurpose>());
   const modules = data?.modules ?? [];
   const edges = data?.edges ?? [];
   const externals = data?.externals ?? [];
   const unsupported = data?.unsupported ?? [];
   const m = modules.find((x) => x.id === mod);
+
+  useEffect(() => {
+    if (!m || !repo) { setPurpose(null); setPurposeState("idle"); return; }
+    const key = `${repo.id}:${m.id}`;
+    const cached = purposeCache.current.get(key);
+    if (cached) { setPurpose(cached); setPurposeState("idle"); return; }
+    let cancelled = false;
+    setPurpose(null);
+    setPurposeState("loading");
+    getModulePurpose(repo.id, m.id)
+      .then((result) => {
+        if (cancelled) return;
+        purposeCache.current.set(key, result);
+        setPurpose(result);
+        setPurposeState("idle");
+      })
+      .catch(() => { if (!cancelled) setPurposeState("error"); });
+    return () => { cancelled = true; };
+  }, [repo?.id, m?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!m) {
     return (
@@ -256,6 +279,25 @@ function ModulePanel() {
           <div key={k as string} className="rounded-control-lg bg-hover px-2.5 py-2"><div className="text-[16px] font-semibold tabular-nums">{v}</div><div className="text-[11px] text-ink-3">{k}</div></div>
         ))}
       </div>
+
+      <section className="mt-5 rounded-control-lg border-[0.5px] border-line-strong bg-surface px-3.5 py-3">
+        <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.05em] text-ink-3 uppercase">
+          <Sparkles size={12} className="text-brand" />Responsibility
+          {purpose && <Tag className="ml-auto font-normal normal-case">{purpose.mode === "ai" ? "AI summary" : "Structural fallback"}</Tag>}
+        </div>
+        {purposeState === "loading" ? (
+          <div className="space-y-1.5" aria-live="polite"><Skeleton className="h-3.5 w-full" /><Skeleton className="h-3.5 w-10/12" /></div>
+        ) : purposeState === "error" ? (
+          <p className="text-[13px] leading-5 text-ink-3">Couldn't summarize this module. The import graph still shows what it depends on.</p>
+        ) : purpose ? (
+          <>
+            <p className="text-[13.5px] leading-5 text-ink">{purpose.purpose}</p>
+            {purpose.citations.length > 0 && <p className="mt-1.5 font-mono text-[10.5px] text-ink-4">Grounded in {purpose.citations.length} file{purpose.citations.length === 1 ? "" : "s"}</p>}
+          </>
+        ) : (
+          <p className="text-[13px] leading-5 text-ink-3">Select a module to see its responsibility.</p>
+        )}
+      </section>
 
       <section className="mt-6">
         <h3 className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.05em] text-ink-3 uppercase"><Flame size={12} className="text-warn" />Blast radius <span className="font-normal normal-case">· what breaks if this changes</span></h3>

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Boxes, Check, GitCommitHorizontal, Globe2, Loader2, MessageCircle, ShieldQuestion, Sparkles, X } from "lucide-react";
+import { ArrowUp, Boxes, Check, GitCommitHorizontal, GitCompare, Globe2, Loader2, MessageCircle, ShieldQuestion, Sparkles, X } from "lucide-react";
 import { useApp } from "../store";
 import { SUGGESTIONS, type ChatAnswer, type Scope } from "../lib/ai";
 import { ask } from "../lib/chat";
@@ -48,7 +48,7 @@ function AiMessage({ a, onTick }: { a: ChatAnswer; onTick: () => void }) {
 }
 
 export default function ChatDock() {
-  const { chat, setChat, scope, setScopeKind, mod, sha, view, repo } = useApp();
+  const { chat, setChat, scope, setScopeKind, rangeScope, mod, sha, view, repo } = useApp();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [val, setVal] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -130,10 +130,12 @@ export default function ChatDock() {
   };
 
   const shortSha = sha ? sha.slice(0, 7) : "commit";
+  const rangeLabel = rangeScope ? `${rangeScope.from.slice(0, 7)}..${rangeScope.to.slice(0, 7)}` : null;
   const scopes: { k: Scope["kind"]; label: string; icon: typeof Globe2; off?: boolean }[] = [
     { k: "global", label: "Repository", icon: Globe2 },
     { k: "commit", label: shortSha, icon: GitCommitHorizontal },
     { k: "module", label: mod ?? "module", icon: Boxes, off: !mod },
+    ...(rangeLabel ? [{ k: "range" as const, label: rangeLabel, icon: GitCompare }] : []),
   ];
   // Modules keeps a control strip along the bottom edge; lift the dock above it.
   return (
@@ -143,7 +145,7 @@ export default function ChatDock() {
         {!chat ? (
           <motion.button key="pill" layoutId="dock" onClick={() => setChat(true)} transition={SPRING} style={{ borderRadius: 999 }}
             className={cn("material-thick shadow-pop press pointer-events-auto flex h-12 w-[min(440px,100%)] items-center gap-3 border-[0.5px] border-line-strong pr-3 pl-4 text-left text-[14px] text-ink-3 hover:text-ink", morph)}>
-            <MessageCircle size={16} />Ask about this {scope.kind === "global" ? "repository" : scope.kind}…<Kbd className="ml-auto">/</Kbd>
+            <MessageCircle size={16} />Ask about this {scope.kind === "global" ? "repository" : scope.kind === "range" ? "range" : scope.kind}…<Kbd className="ml-auto">/</Kbd>
           </motion.button>
         ) : (
           <motion.div key="panel" layoutId="dock" transition={SPRING} style={{ borderRadius: 20 }} role="dialog" aria-label="Chat"
@@ -167,13 +169,13 @@ export default function ChatDock() {
                   <div className="py-4 text-center">
                     <div className="mx-auto mb-3 grid size-10 place-items-center rounded-full bg-brand-soft text-brand"><Sparkles size={17} /></div>
                     <h3 className="text-[15px] font-semibold">Ask with receipts</h3>
-                    <p className="mx-auto mt-1 max-w-[340px] text-[13px] leading-[19px] text-ink-3">Answers are grounded in {scope.kind === "global" ? "commit history and the module graph" : scope.kind === "commit" ? `commit ${shortSha} only` : `files in ${mod} only`}. If the evidence isn't there, I'll say so.</p>
+                    <p className="mx-auto mt-1 max-w-[340px] text-[13px] leading-[19px] text-ink-3">Answers are grounded in {scope.kind === "global" ? "commit history and the module graph" : scope.kind === "commit" ? `commit ${shortSha} only` : scope.kind === "range" ? `the ${rangeLabel} range only` : `files in ${mod} only`}. If the evidence isn't there, I'll say so.</p>
                   </div>
                 )}
                 {thinking && (
                   <div className="flex items-center gap-2 text-[13px] text-ink-3" aria-live="polite">
                     <Loader2 size={13} className="animate-spin text-brand" />
-                    Checking evidence in {scope.kind === "global" ? "the repository" : scope.kind === "commit" ? `commit ${sha?.slice(0, 7)}` : `module ${mod}`}…
+                    Checking evidence in {scope.kind === "global" ? "the repository" : scope.kind === "commit" ? `commit ${sha?.slice(0, 7)}` : scope.kind === "range" ? `range ${rangeLabel}` : `module ${mod}`}…
                   </div>
                 )}
                 {msgs.map((m) =>
@@ -193,7 +195,7 @@ export default function ChatDock() {
                 ))}
               </div>
               <form onSubmit={(e) => { e.preventDefault(); send(); }} className="flex items-center gap-2 px-3 pb-3">
-                <input ref={input} value={val} onChange={(e) => setVal(e.target.value)} placeholder={`Ask about ${scope.kind === "global" ? "the repository" : scope.kind === "commit" ? `commit ${shortSha}` : `${mod}`}…`} aria-label="Ask a question"
+                <input ref={input} value={val} onChange={(e) => setVal(e.target.value)} placeholder={`Ask about ${scope.kind === "global" ? "the repository" : scope.kind === "commit" ? `commit ${shortSha}` : scope.kind === "range" ? `range ${rangeLabel}` : `${mod}`}…`} aria-label="Ask a question"
                   className="h-11 min-w-0 flex-1 rounded-full border-[0.5px] border-line-strong bg-surface px-4 text-[14px] outline-none placeholder:text-ink-4 focus:border-brand" />
                 <button type="submit" disabled={!val.trim()} aria-label="Send" className="press grid size-11 shrink-0 place-items-center rounded-full bg-ink text-bg disabled:opacity-30"><ArrowUp size={17} /></button>
               </form>

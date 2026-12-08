@@ -1,4 +1,4 @@
-import type { AvatarsResponse, CommitDetail, CommitsResponse, FileDiff, HealthResponse, InsightsResponse, LlmModelsResponse, LlmSettingsRequest, LlmSettingsResponse, ModuleGraphResponse, RangeSummaryResult, SearchResponse } from '@raswar/shared'
+import type { AvatarsResponse, CommitDetail, CommitsResponse, FileDiff, HealthResponse, InsightsResponse, LlmModelsResponse, LlmSettingsRequest, LlmSettingsResponse, ModuleGraphResponse, ModulePurpose, RangeSummaryResult, SearchResponse } from '@raswar/shared'
 
 export class ApiError extends Error {
   readonly code: string
@@ -64,6 +64,14 @@ export async function getInsights(repoId: string): Promise<InsightsResponse> {
 
 export async function getModules(repoId: string): Promise<ModuleGraphResponse> {
   return body(await fetch(`/api/repos/${encodeURIComponent(repoId)}/modules`))
+}
+
+export async function getModulePurpose(repoId: string, moduleId: string): Promise<ModulePurpose> {
+  return body(await fetch(`/api/repos/${encodeURIComponent(repoId)}/modules/purpose`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ moduleId }),
+  }))
 }
 
 export interface Explanation {

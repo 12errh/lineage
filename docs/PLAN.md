@@ -152,8 +152,8 @@ Slices 0–10 are the **shippable core**. 11–13 are required by the spec. 14 i
 
 ## Slice 12 — Chat, scoped
 
-**Test first:** question in commit scope cites only that commit; question in module scope cites only that module's files; a question with no matching evidence returns `insufficient` **without** calling the model.
-**Build:** chat dock, scope chip, citation chips that navigate the graph, streaming answer.
+**Test first:** question in commit scope cites only that commit; question in module scope cites only that module's files; question in range scope cites only commits inside `from..to` and never the excluded start; a question with no matching evidence returns `insufficient` **without** calling the model.
+**Build:** chat dock, scope chip, citation chips that navigate the graph, streaming answer, "Ask about this range" action on a summary; module detail `purpose` with a Responsibility card (2 purpose tests + range chat test; browser: zen-proxy range `42fa94a..5b6d909` answered from the range, 127 commits searched).
 **Demo:** judged task 5a.
 
 ## Slice 13 — Chat, global

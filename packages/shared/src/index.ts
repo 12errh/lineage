@@ -135,6 +135,15 @@ export interface ModuleInfo {
   kind: string
 }
 
+export interface ModulePurpose {
+  repoId: string
+  moduleId: string
+  purpose: string
+  mode: 'ai' | 'heuristic'
+  citations: string[]
+  cached: boolean
+}
+
 export interface ModuleEdge {
   from: string
   to: string
@@ -242,7 +251,11 @@ export interface RangeSummaryResult {
   cached: boolean
 }
 
-export type ChatScope = { kind: 'global' } | { kind: 'commit'; sha: string } | { kind: 'module'; id: string }
+export type ChatScope =
+  | { kind: 'global' }
+  | { kind: 'commit'; sha: string }
+  | { kind: 'module'; id: string }
+  | { kind: 'range'; from: string; to: string }
 
 export interface ChatCitation {
   sha: string

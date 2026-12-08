@@ -128,7 +128,7 @@ const STOP = new Set(["when", "was", "were", "the", "added", "introduced", "firs
 const PICKAXE: Record<string, string> = { createhash: "1b84f6e", sighup: "9d5f3b7", jsonwebtoken: "5f2a9d1", ioredis: "04c0a2e", "prom-client": "4e5b0c9", tokenbucket: "26e2c40", keepalive: "6a0c8e3" };
 
 // ───────────── Chat ─────────────
-export type Scope = { kind: "global" } | { kind: "commit"; sha: string } | { kind: "module"; id: string };
+export type Scope = { kind: "global" } | { kind: "commit"; sha: string } | { kind: "module"; id: string } | { kind: "range"; from: string; to: string };
 export interface ChatAnswer {
   kind: "answer" | "insufficient"; parts: Part[]; searched: number; method: string; usedModel: boolean; scopeLabel: string;
 }
@@ -165,6 +165,10 @@ export function answer(q: string, scope: Scope): ChatAnswer {
     if (/(what|do|purpose|responsib|explain)/.test(ql)) return { kind: "answer", parts: [m.summary + " See ", file(fl[0]), ...(fl[1] ? [" and ", file(fl[1])] : []), "."], searched: fl.length, method: `${fl.length} module files`, usedModel: true, scopeLabel: label };
     return ins(fl.length, `${fl.length} module files`, label, `I read the ${fl.length} files in ${m.path} and found nothing that answers that, so I'm not going to speculate.`);
   }
+  if (scope.kind === "range") {
+    const label = `range ${scope.from.slice(0, 7)}..${scope.to.slice(0, 7)}`;
+    return ins(0, "range facts", label, "Use the range summary for the selected commits, or ask a model-backed question in the dock.");
+  }
   // global
   const label = "whole repository";
   if (/how many commits/.test(ql)) return { kind: "answer", parts: [`${COMMITS.length} commits across 5 branches; the latest is `, sha(COMMITS[0].sha), "."], searched: COMMITS.length, method: "facts.json", usedModel: false, scopeLabel: label };
@@ -187,6 +191,7 @@ export const SUGGESTIONS: Record<Scope["kind"], string[]> = {
   global: ["When was SIGHUP handling added?", "Who wrote the rate limiter?", "When was Redis support introduced?", "What's the weather in Berlin?"],
   commit: ["Why was this change made?", "Which files did it touch?", "What could this break?", "Who is the CEO?"],
   module: ["What does this module do?", "What depends on it?", "What breaks if I change it?", "Is it GDPR compliant?"],
+  range: ["What changed in this range?", "What is the risk in these commits?", "Which files changed most?", "Was anything unrelated mixed in?"],
 };
 
 export { EDGES };

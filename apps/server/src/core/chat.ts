@@ -4,6 +4,7 @@ import { generateJson, type ChatMessage } from '../ai/provider'
 import { verifyAnswer, type AiAnswer, type FactScope } from '../ai/verify'
 import { llmConfig } from '../config'
 import { countDefaultBranch, type CommitFact, type Facts } from './gitFacts'
+import type { ResolvedRange } from './range'
 
 const MAX_QUESTION = 1000
 const BODY_BUDGET = 1200
@@ -124,6 +125,68 @@ function heuristicModule(commit: CommitFact | undefined, module: ModuleInfo, gra
           },
         ]
   return { answer: text, citations, insufficient: false, mode: 'heuristic', searched }
+}
+
+function rangeStats(range: ResolvedRange): { authors: string; files: string; merges: number } {
+  const authors = new Map<string, number>()
+  const churn = new Map<string, number>()
+  let merges = 0
+  for (const commit of range.commits) {
+    authors.set(commit.author.name, (authors.get(commit.author.name) ?? 0) + 1)
+    if (commit.isMerge) merges += 1
+    for (const file of commit.files) churn.set(file.path, (churn.get(file.path) ?? 0) + file.additions + file.deletions)
+  }
+  return {
+    authors: [...authors.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([name, count]) => `${name} (${count})`)
+      .join(', '),
+    files: [...churn.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([path, value]) => `${path} (${value})`)
+      .join(', '),
+    merges,
+  }
+}
+
+function rangePack(range: ResolvedRange): string {
+  const stats = rangeStats(range)
+  const shown = range.commits.slice(0, 30)
+  const rows = shown.map((commit) => {
+    const files = commit.files.slice(0, 6).map((file) => file.path).join(', ')
+    return `${commit.sha} ${commit.subject} — ${commit.author.name}, ${commit.date.slice(0, 10)}${commit.isMerge ? ' (merge)' : ''}; ${commit.stats.files} file(s), +${commit.stats.additions} −${commit.stats.deletions}${files ? `; ${files}` : ''}`
+  })
+  return [
+    `Selected range: ${range.from}..${range.to}`,
+    `Commits in range: ${range.commits.length}`,
+    `Merge commits: ${stats.merges}`,
+    `Authors by commits: ${stats.authors}`,
+    `Most-touched files with churn: ${stats.files || '(none)'}`,
+    `Commits (${shown.length}${range.commits.length > shown.length ? ` of ${range.commits.length}` : ''}):`,
+    rows.join('\n'),
+  ].join('\n')
+}
+
+function rangeScope(range: ResolvedRange): FactScope {
+  return {
+    shas: range.commits.map((commit) => commit.sha),
+    filesBySha: Object.fromEntries(range.commits.map((commit) => [commit.sha, commit.files.map((file) => file.path)])),
+  }
+}
+
+function heuristicRange(range: ResolvedRange): ChatResponse {
+  const stats = rangeStats(range)
+  const text =
+    `The language model is unavailable, so this is read directly from git. ` +
+    `Range ${range.from.slice(0, 7)}..${range.to.slice(0, 7)} contains ${range.commits.length} commit(s) from ${stats.authors || 'no authors'} ` +
+    `and ${stats.merges} merge(s). Most-touched files: ${stats.files || 'none'}.`
+  const citations = range.commits
+    .filter((commit) => commit.files.length > 0)
+    .slice(0, 6)
+    .map((commit) => ({ sha: commit.sha, files: commit.files.map((file) => file.path) }))
+  return { answer: text, citations, insufficient: false, mode: 'heuristic', searched: range.commits.length }
 }
 
 export function isSummaryQuestion(question: string): boolean {
@@ -263,13 +326,20 @@ export async function answerScoped(input: {
   scope: ChatScope
   commit?: CommitFact
   module?: ModuleInfo
+  range?: ResolvedRange
   retrieved?: Retrieved
   searched?: number
   question: string
 }): Promise<ChatResponse> {
-  const { facts, graph, scope, commit, module, retrieved, question } = input
+  const { facts, graph, scope, commit, module, range, retrieved, question } = input
   const scopeLabel =
-    scope.kind === 'commit' ? `commit ${scope.sha.slice(0, 7)}` : scope.kind === 'module' ? `module ${scope.id}` : 'whole repository'
+    scope.kind === 'commit'
+      ? `commit ${scope.sha.slice(0, 7)}`
+      : scope.kind === 'module'
+        ? `module ${scope.id}`
+        : scope.kind === 'range'
+          ? `range ${scope.from.slice(0, 7)}..${scope.to.slice(0, 7)}`
+          : 'whole repository'
 
   let pack: string
   let factScope: FactScope
@@ -287,6 +357,11 @@ export async function answerScoped(input: {
     factScope = scopedScope(module, commits)
     searched = commits.length
     fallback = () => heuristicModule(commits[0], module, graph, searched)
+  } else if (scope.kind === 'range' && range) {
+    pack = rangePack(range)
+    factScope = rangeScope(range)
+    searched = range.commits.length
+    fallback = () => heuristicRange(range)
   } else if (scope.kind === 'global' && retrieved && retrieved.commits.length > 0) {
     pack = retrievedPack(retrieved, facts)
     factScope = {

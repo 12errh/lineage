@@ -6,15 +6,19 @@ import type { ChatResponse, CommitsResponse, ModuleGraphResponse } from '@raswar
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { buildApp } from '../src/app'
 import { resetLlmOverride } from '../src/config'
-import { makeMultilangRepo } from './fixtures/makeRepo'
+import { makeLinearRepo, makeMultilangRepo } from './fixtures/makeRepo'
 
 let base: string
 let repoPath: string
+let repoCacheDir: string
 let cacheDir: string
 let url: string
 let close: () => Promise<void>
 let repoId: string
 let headSha: string
+let rangeRepoId: string
+let rangeRoot: string
+let rangeHead: string
 let moduleId: string
 let moduleFiles: string[]
 
@@ -42,8 +46,8 @@ async function startFakeProvider(replies: string[]): Promise<{ baseUrl: string; 
   }
 }
 
-async function ask(body: { question: string; scope: unknown }): Promise<{ status: number; body: ChatResponse & { error?: { code: string } } }> {
-  const response = await fetch(`${url}/api/repos/${repoId}/chat`, {
+async function ask(body: { question: string; scope: unknown }, id = repoId): Promise<{ status: number; body: ChatResponse & { error?: { code: string } } }> {
+  const response = await fetch(`${url}/api/repos/${id}/chat`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -54,6 +58,8 @@ async function ask(body: { question: string; scope: unknown }): Promise<{ status
 beforeAll(async () => {
   base = await mkdtemp(join(tmpdir(), 'raswar-chat-'))
   repoPath = makeMultilangRepo(base)
+  repoCacheDir = await mkdtemp(join(tmpdir(), 'raswar-chat-repos-'))
+  process.env.CACHE_DIR = repoCacheDir
   process.env.ALLOW_LOCAL_REPOS = '1'
   const app = await buildApp()
   await app.listen({ host: '127.0.0.1', port: 0 })
@@ -86,6 +92,27 @@ beforeAll(async () => {
   if (!picked) throw new Error('no app module')
   moduleId = picked.id
   moduleFiles = picked.files
+
+  const rangePath = makeLinearRepo(base, 4)
+  const rangeCreated = (await (
+    await fetch(`${url}/api/repos`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url: `file://${rangePath}` }),
+    })
+  ).json()) as { repoId?: string }
+  if (!rangeCreated.repoId) throw new Error('no range repo id')
+  rangeRepoId = rangeCreated.repoId
+  for (let attempt = 0; attempt < 400; attempt += 1) {
+    const snapshot = (await (await fetch(`${url}/api/repos/${rangeRepoId}`)).json()) as { status: string }
+    if (snapshot.status === 'ready') break
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  const rangeGraph = (await (await fetch(`${url}/api/repos/${rangeRepoId}/commits`)).json()) as CommitsResponse
+  const rangeFirst = rangeGraph.rows[rangeGraph.rows.length - 1]
+  if (!rangeFirst) throw new Error('no range root')
+  rangeRoot = rangeFirst.sha
+  rangeHead = rangeGraph.headSha
 })
 
 afterAll(async () => {
@@ -165,6 +192,26 @@ describe('POST /api/repos/:id/chat, scoped', () => {
       for (const file of body.citations[0]?.files ?? []) expect(moduleFiles).toContain(file)
     } finally {
       await provider.close()
+    }
+  })
+
+  it('range scope cites only commits inside the resolved range', async () => {
+    process.env.CACHE_DIR = repoCacheDir
+    try {
+      const { status, body } = await ask({
+        question: 'What changed in this range?',
+        scope: { kind: 'range', from: rangeRoot, to: rangeHead },
+      }, rangeRepoId)
+      expect(status, JSON.stringify(body)).toBe(200)
+      expect(body.insufficient).toBe(false)
+      expect(body.mode).toBe('heuristic')
+      expect(body.answer.toLowerCase()).toContain('range')
+      const shas = body.citations.map((citation) => citation.sha)
+      expect(shas.length).toBeGreaterThan(0)
+      expect(shas).toContain(rangeHead)
+      expect(shas).not.toContain(rangeRoot)
+    } finally {
+      process.env.CACHE_DIR = cacheDir
     }
   })
 

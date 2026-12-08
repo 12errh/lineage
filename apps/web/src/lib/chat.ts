@@ -8,7 +8,10 @@ const METHOD: Record<ChatResponse['mode'], string> = {
 }
 
 function label(scope: Scope): string {
-  return scope.kind === 'global' ? 'whole repository' : scope.kind === 'commit' ? `commit ${scope.sha.slice(0, 7)}` : `module ${scope.id}`
+  if (scope.kind === 'global') return 'whole repository'
+  if (scope.kind === 'commit') return `commit ${scope.sha.slice(0, 7)}`
+  if (scope.kind === 'range') return `range ${scope.from.slice(0, 7)}..${scope.to.slice(0, 7)}`
+  return `module ${scope.id}`
 }
 
 function toParts(body: ChatResponse): Part[] {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, Check, GitMerge, Loader2, ShieldAlert, Sparkles, X } from "lucide-react";
+import { ArrowRight, Check, GitMerge, Loader2, MessageCircle, ShieldAlert, Sparkles, X } from "lucide-react";
 import type { RangeSummaryResult } from "@raswar/shared";
 import { useApp } from "../store";
 import { ApiError, explainRange, type RangeProgress } from "../lib/api";
@@ -46,7 +46,7 @@ function progressLabel(progress: RangeProgress): string {
 }
 
 export function RangeDialog() {
-  const { range, setRange, repo, commits, authors, avatars } = useApp();
+  const { range, setRange, repo, commits, authors, avatars, setChat, setScopeKind, setRangeScope } = useApp();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [state, setState] = useState<"idle" | "running" | "done" | "error">("idle");
@@ -95,6 +95,14 @@ export function RangeDialog() {
       setError({ message: cause instanceof Error ? cause.message : "The summary failed.", hint: cause instanceof ApiError ? cause.hint : "" });
       setState("error");
     }
+  };
+
+  const askAboutRange = () => {
+    if (!res) return;
+    setRangeScope({ from: res.from, to: res.to });
+    setScopeKind("range");
+    close();
+    setChat(true);
   };
 
   const authorKey = (email: string) => Object.entries(authors).find(([, a]) => a.email === email)?.[0] ?? email
@@ -151,6 +159,7 @@ export function RangeDialog() {
                     <Tag>{res.count} commits</Tag><Tag>{res.merges.length} merges</Tag>
                     <span className="ml-1 flex -space-x-1">{res.authors.slice(0, 4).map((a) => <span key={a.email} className="rounded-full ring-2 ring-surface"><Avatar id={authorKey(a.email)} src={avatars[a.email.toLowerCase()]} size={20} /></span>)}</span>
                     <span className="text-ink-3">{res.authors.slice(0, 3).map((a) => a.name.split(" ")[0]).join(", ")}</span>
+                    <Button onClick={askAboutRange} className="ml-auto"><MessageCircle size={13} />Ask about this range</Button>
                   </div>
                   <section>
                     <h3 className="mb-2 text-[11px] font-semibold tracking-[0.05em] text-ink-3 uppercase">Summary</h3>

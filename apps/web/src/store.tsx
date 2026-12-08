@@ -48,6 +48,7 @@ interface Ctx {
   range: boolean; setRange: (b: boolean) => void;
   chat: boolean; setChat: (b: boolean) => void;
   scope: Scope; setScopeKind: (k: Scope["kind"]) => void;
+  rangeScope: { from: string; to: string } | null; setRangeScope: (r: { from: string; to: string } | null) => void;
   llm: LLM; setLlm: (l: Partial<LLM>) => void;
   runtime: { node: string; git: string };
   settings: boolean; setSettings: (b: boolean) => void;
@@ -106,6 +107,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [range, setRange] = useState(false);
   const [chat, setChat] = useState(false);
   const [scopeKind, setScopeKind] = useState<Scope["kind"]>(saved?.scopeKind ?? "global");
+  const [rangeScope, setRangeScope] = useState<{ from: string; to: string } | null>(null);
   const [settings, setSettings] = useState(false);
   const [llm, setL] = useState<LLM>({ baseUrl: "https://api.groq.com/openai/v1", model: "", provider: "groq", status: "checking", keySource: "none", overridden: false });
   const [runtime, setRuntime] = useState({ node: "", git: "" });
@@ -189,7 +191,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (restoring) return;
     if (stage === "workspace" && repo) {
-      saveWorkspace({ version: 1, repo, view, sha, file, mod, filters, theme, scopeKind });
+      saveWorkspace({ version: 1, repo, view, sha, file, mod, filters, theme, scopeKind: scopeKind === "range" ? "global" : scopeKind });
     } else if (stage === "landing") {
       clearWorkspace();
     }
@@ -265,7 +267,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .catch((error: unknown) => { setInsightsState("error"); setInsightsError(error instanceof Error ? error.message : "insights unavailable"); })
       .finally(() => { insightsInflight.current = false; });
   }, [repo, restoring]);
-  const scope: Scope = scopeKind === "commit" ? { kind: "commit", sha } : scopeKind === "module" && mod ? { kind: "module", id: mod } : { kind: "global" };
+  const scope: Scope = scopeKind === "commit"
+    ? { kind: "commit", sha }
+    : scopeKind === "module" && mod
+      ? { kind: "module", id: mod }
+      : scopeKind === "range" && rangeScope
+        ? { kind: "range", from: rangeScope.from, to: rangeScope.to }
+        : { kind: "global" };
 
   const enterWorkspace = useCallback((next: RepoSummary, moduleId?: string) => {
     setRepo(next);
@@ -291,6 +299,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setFile(null);
     setTotal(0);
     setAvatars({});
+    setRangeScope(null);
+    setScopeKind((kind) => (kind === "range" ? "global" : kind));
     initialized.current = false;
     restoredSha.current = "";
   }, []);
@@ -347,8 +357,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     theme, toggleTheme: () => setTheme((t) => (t === "dark" ? "light" : "dark")),
     palette, setPalette, range, setRange, chat, setChat, scope,
     setScopeKind: (k) => setScopeKind(k === "module" && !mod ? "global" : k),
+    rangeScope, setRangeScope,
     llm, setLlm: (l) => setL((p) => ({ ...p, ...l })), runtime, settings, setSettings, toast, flash, restoring,
-  }), [stage, repo, enterWorkspace, commits, total, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch, restoring]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [stage, repo, enterWorkspace, commits, total, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, rangeScope, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch, restoring]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <C.Provider value={value}>{children}</C.Provider>;
 }
