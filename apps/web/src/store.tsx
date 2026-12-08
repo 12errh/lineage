@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AUTHORS, BRANCHES, BY_SHA, COMMITS, type Commit } from "./lib/data";
+import { AUTHORS, type Commit } from "./lib/data";
 import { adaptCommits, type RepoSummary } from "./lib/adapt";
 import { createRepo, getAvatars, getCommitDetail, getCommitDiff, getCommits, getHealth, getInsights, getModules, getRepo, type RepoSnapshot } from "./lib/api";
 import { clearWorkspace, loadWorkspace, saveWorkspace } from "./lib/persist";
 import type { CommitDetail, FileDiff, InsightsResponse, ModuleGraphResponse } from "@raswar/shared";
-import type { Scope } from "./lib/ai";
+import type { Scope } from "./lib/chat";
 
 export type View = "history" | "modules" | "insights";
 export interface Filters { q: string; branch: string; author: string; path: string; range: "all" | "7" | "30" }
@@ -77,10 +77,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const restoredSha = useRef(saved?.sha ?? "");
   const [stage, setStage] = useState<Ctx["stage"]>(saved?.repo ? "workspace" : "landing");
   const [repo, setRepo] = useState<RepoSummary | null>(saved?.repo ?? null);
-  const [commits, setCommits] = useState<Commit[]>(COMMITS);
-  const [total, setTotal] = useState(COMMITS.length);
-  const [bySha, setBySha] = useState<Record<string, Commit>>(BY_SHA);
-  const [branches, setBranches] = useState<string[]>(BRANCHES);
+  const [commits, setCommits] = useState<Commit[]>([]);
+  const [total, setTotal] = useState(0);
+  const [bySha, setBySha] = useState<Record<string, Commit>>({});
+  const [branches, setBranches] = useState<string[]>([]);
   const [authors, setAuthors] = useState<Ctx["authors"]>(AUTHORS);
   const [avatars, setAvatars] = useState<Record<string, string>>({});
   const [graph, setGraph] = useState<GraphState>("idle");
@@ -98,7 +98,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const detailInflight = useRef(new Set<string>());
   const patchInflight = useRef(new Set<string>());
   const [view, setView] = useState<View>(saved?.view ?? "history");
-  const [sha, setSha] = useState(saved?.sha || COMMITS[0].sha);
+  const [sha, setSha] = useState(saved?.sha ?? "");
   const [file, setFile] = useState<string | null>(saved?.file ?? null);
   const [mod, setMod] = useState<string | null>(saved?.mod ?? null);
   const [filters, setF] = useState<Filters>(saved?.filters ?? NO_FILTERS);

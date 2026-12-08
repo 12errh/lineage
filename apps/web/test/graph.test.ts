@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blastRadius } from '../src/lib/graph'
+import { blastRadius, isCycleEdge, layoutModules } from '../src/lib/graph'
 
 const edge = (from: string, to: string) => ({ from, to })
 
@@ -45,5 +45,47 @@ describe('blastRadius', () => {
   it('returns an empty list for a module nothing imports and ignores self loops', () => {
     expect(blastRadius([edge('lib', 'util')], 'lib')).toEqual([])
     expect(blastRadius([edge('lib', 'lib')], 'lib')).toEqual([])
+  })
+})
+
+describe('isCycleEdge', () => {
+  it('accepts a forward edge in an acyclic graph', () => {
+    const edges = [edge('app', 'core'), edge('core', 'utils')]
+    expect(edges.map((e) => isCycleEdge(edges, e))).toEqual([false, false])
+  })
+
+  it('flags every edge that can reach back to its source', () => {
+    const edges = [edge('a', 'b'), edge('b', 'c'), edge('c', 'a'), edge('c', 'd')]
+    expect(edges.map((e) => isCycleEdge(edges, e))).toEqual([true, true, true, false])
+  })
+
+  it('flags a two-module reciprocal import in both directions', () => {
+    expect(isCycleEdge([edge('a', 'b'), edge('b', 'a')], edge('a', 'b'))).toBe(true)
+    expect(isCycleEdge([edge('a', 'b'), edge('b', 'a')], edge('b', 'a'))).toBe(true)
+  })
+
+  it('treats a self import as a cycle', () => {
+    expect(isCycleEdge([edge('a', 'a')], edge('a', 'a'))).toBe(true)
+  })
+})
+
+describe('layoutModules', () => {
+  it('places every module and records the back edge that closes a loop', () => {
+    const modules = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+    const edges = [edge('a', 'b'), edge('b', 'c'), edge('c', 'a')]
+
+    const layout = layoutModules(modules, edges)
+
+    expect(layout.nodes.map((n) => n.id).sort()).toEqual(['a', 'b', 'c'])
+    expect(layout.back.size).toBe(1)
+    expect(layout.layers).toBe(3)
+  })
+
+  it('is deterministic for disconnected modules', () => {
+    const modules = [{ id: 'x' }, { id: 'y' }, { id: 'z' }]
+    const first = layoutModules(modules, [])
+    const second = layoutModules(modules, [])
+    expect(first).toEqual(second)
+    expect(first.nodes.map((n) => n.id)).toEqual(['x', 'y', 'z'])
   })
 })

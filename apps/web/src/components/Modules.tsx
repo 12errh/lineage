@@ -35,7 +35,8 @@ export default function Modules() {
     const cnt = byLayer[n.layer];
     return [n.id, { x: W / 2 + (n.order - (cnt - 1) / 2) * GX, y: PAD + NH / 2 + n.layer * GY }];
   })), [L, byLayer, W]);
-  const cyc = useMemo(() => new Set(edges.filter((e) => isCycleEdge(edges, e)).flatMap((e) => [e.from, e.to])), [edges]);
+  const cycleEdges = useMemo(() => edges.filter((e) => isCycleEdge(edges, e)), [edges]);
+  const cyc = useMemo(() => new Set(cycleEdges.flatMap((e) => [e.from, e.to])), [cycleEdges]);
   const blastSet = useMemo(() => (mod ? new Map(blastRadius(edges, mod).map((b) => [b.id, b.depth])) : new Map<string, number>()), [edges, mod]);
 
   const MIN_ZOOM = 0.12, MAX_ZOOM = 2.5;
@@ -105,6 +106,10 @@ export default function Modules() {
             <span className="flex items-center gap-1.5"><i className="h-0.5 w-4 rounded bg-[#1656c6]" />depended on by</span>
             <span className="flex items-center gap-1.5"><i className="h-0 w-4 border-t-2 border-dashed border-warn" />cycle</span>
           </span>
+          <span data-testid="graph-summary" className={cn("flex items-center gap-1.5 border-line pl-3 sm:border-l", cycleEdges.length ? "text-warn" : "text-ok")} title="Dependency and cycle check computed from import statements">
+            {cycleEdges.length ? <RefreshCcw size={12} /> : <ShieldCheck size={12} />}
+            {modules.length} modules · {edges.length} import{edges.length === 1 ? "" : "s"} · {cycleEdges.length ? `${cycleEdges.length} cycle edge${cycleEdges.length === 1 ? "" : "s"}` : "no cycles"}
+          </span>
         </div>
         <div className="material pointer-events-none absolute bottom-4 left-4 z-10 flex items-center gap-1.5 rounded-full border-[0.5px] border-line px-3 py-1.5 text-[12px] text-ink-3"><Hand size={12} />Scroll to zoom · drag to pan · click a module</div>
         <div className="material shadow-card absolute right-4 bottom-4 z-10 flex items-center rounded-full border-[0.5px] border-line p-0.5 text-ink-2" role="group" aria-label="Zoom controls">
@@ -147,6 +152,7 @@ export default function Modules() {
                     <motion.path d={d} stroke={cycle && st === "idle" ? "var(--warn)" : stroke[st]} strokeWidth={st === "idle" || st === "dim" ? 1.5 : 2.25} strokeDasharray={cycle ? "5 4" : undefined} markerEnd={`url(#ar-${arrow})`}
                       initial={{ pathLength: 0, opacity: 0 }} animate={{ pathLength: 1, opacity: st === "dim" ? 0.35 : 1 }} transition={{ duration: 0.6, delay: 0.2 + i * 0.03, ease: [0.4, 0, 0.2, 1] }} />
                     <path d={d} stroke="transparent" strokeWidth={16} style={{ cursor: "help" }}
+                      aria-label={`${e.from} imports ${e.to}, ${e.evidence.length} evidence item${e.evidence.length === 1 ? "" : "s"}`}
                       onMouseMove={(ev) => { const r = wrap.current!.getBoundingClientRect(); setHover({ e, x: ev.clientX - r.left, y: ev.clientY - r.top }); }}
                       onMouseLeave={() => setHover(null)} onClick={(ev) => ev.stopPropagation()} />
                   </g>
@@ -205,6 +211,7 @@ function ModulePanel() {
   const externals = data?.externals ?? [];
   const unsupported = data?.unsupported ?? [];
   const m = modules.find((x) => x.id === mod);
+  const cycleEdges = edges.filter((e) => isCycleEdge(edges, e));
 
   useEffect(() => {
     if (!m || !repo) { setPurpose(null); setPurposeState("idle"); return; }
@@ -231,9 +238,13 @@ function ModulePanel() {
         <h2 className="text-[19px] font-semibold tracking-[-0.02em]">Module map</h2>
         <p className="mt-1 text-[13px] leading-5 text-ink-3">Derived from import statements only. No model is involved in this graph.</p>
         <div className="mt-4 grid grid-cols-3 gap-2">
-          {[["Modules", modules.length], ["Edges", edges.length], ["In cycles", new Set(edges.filter((e) => isCycleEdge(edges, e)).flatMap((e) => [e.from, e.to])).size]].map(([k, v]) => (
+          {[["Modules", modules.length], ["Imports", edges.length], ["Cycle edges", cycleEdges.length]].map(([k, v]) => (
             <div key={k as string} className="rounded-control-lg bg-hover px-3 py-2"><div className="text-[17px] font-semibold tabular-nums">{v}</div><div className="text-[11.5px] text-ink-3">{k}</div></div>
           ))}
+        </div>
+        <div className={cn("mt-2 flex items-start gap-1.5 rounded-control-lg px-3 py-2 text-[12.5px] leading-[18px]", cycleEdges.length ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok")}>
+          {cycleEdges.length ? <RefreshCcw size={13} className="mt-0.5 shrink-0" /> : <ShieldCheck size={13} className="mt-0.5 shrink-0" />}
+          <span>{cycleEdges.length ? `${cycleEdges.length} import edge${cycleEdges.length === 1 ? "" : "s"} close a loop; dashed amber edges mark them.` : "Cycle check found no dependency loops in this repository."}</span>
         </div>
         <h3 className="mt-6 mb-2 flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.05em] text-ink-3 uppercase"><Package size={12} />External packages</h3>
         <div className="flex flex-wrap gap-1.5">{externals.map((x) => <Tag key={x.name} className="font-mono">{x.name}</Tag>)}</div>

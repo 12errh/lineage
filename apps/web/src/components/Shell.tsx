@@ -1,7 +1,6 @@
 import { motion } from "motion/react";
 import { Boxes, GitGraph, Lightbulb, MessageCircle, Moon, Search, Settings2, Sun } from "lucide-react";
 import { useApp, type View } from "../store";
-import { REPO } from "../lib/data";
 import { IconButton, Kbd, Logo, SPRING, Tag } from "./ui";
 import { cn } from "../utils/cn";
 
@@ -13,19 +12,21 @@ const TABS: { v: View; label: string; icon: typeof GitGraph }[] = [
 
 export function TopBar() {
   const { view, setView, setStage, theme, toggleTheme, setPalette, setSettings, chat, setChat, repo } = useApp();
-  const owner = repo?.owner ?? REPO.owner;
-  const name = repo?.name ?? REPO.name;
-  const branch = repo?.defaultBranch ?? REPO.defaultBranch;
+  const owner = repo?.owner;
+  const name = repo?.name;
+  const branch = repo?.defaultBranch;
   return (
     <header className="material relative z-30 flex h-14 shrink-0 items-center gap-3 border-b-[0.5px] border-line px-3 sm:px-4">
       <button onClick={() => setStage("landing")} className="press flex items-center gap-2 rounded-control-lg px-1.5 py-1 hover:bg-hover" aria-label="Back to start">
         <Logo size={16} className="text-ink" />
       </button>
-      <div className="hidden min-w-0 items-center gap-2 text-[14px] md:flex">
-        <span className="text-ink-4">{owner}</span><span className="text-ink-4">/</span>
-        <span className="truncate font-semibold tracking-[-0.01em]">{name}</span>
-        <Tag tone="brand" className="font-mono">{branch}</Tag>
-      </div>
+      {repo && (
+        <div className="hidden min-w-0 items-center gap-2 text-[14px] md:flex">
+          <span className="text-ink-4">{owner}</span><span className="text-ink-4">/</span>
+          <span className="truncate font-semibold tracking-[-0.01em]">{name}</span>
+          {branch && <Tag tone="brand" className="font-mono">{branch}</Tag>}
+        </div>
+      )}
 
       <nav className="mx-auto flex items-center gap-0.5 rounded-full bg-hover p-0.5" aria-label="Views">
         {TABS.map((t) => (

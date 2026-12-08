@@ -1,6 +1,6 @@
 import { BadgeCheck, FileText, GitCommitHorizontal, Boxes } from "lucide-react";
 import { useApp } from "../store";
-import type { Part } from "../lib/ai";
+import type { Part } from "../lib/chat";
 import { cn } from "../utils/cn";
 
 export function CiteChip({ type, v, verified = true, label }: { type: "sha" | "file" | "module"; v: string; verified?: boolean; label?: string }) {

@@ -1,5 +1,23 @@
 import type { ChatResponse, ChatScope } from '@raswar/shared'
-import type { ChatAnswer, Part, Scope } from './ai'
+
+export type Cite = { cite: string; type: 'sha' | 'file' | 'module' }
+export type Part = string | Cite
+export type Scope = { kind: 'global' } | { kind: 'commit'; sha: string } | { kind: 'module'; id: string } | { kind: 'range'; from: string; to: string }
+export interface ChatAnswer {
+  kind: 'answer' | 'insufficient'
+  parts: Part[]
+  searched: number
+  method: string
+  usedModel: boolean
+  scopeLabel: string
+}
+
+export const SUGGESTIONS: Record<Scope['kind'], string[]> = {
+  global: ['When was SIGHUP handling added?', 'Who wrote the rate limiter?', 'When was Redis support introduced?', "What's the weather in Berlin?"],
+  commit: ['Why was this change made?', 'Which files did it touch?', 'What could this break?', 'Who is the CEO?'],
+  module: ['What does this module do?', 'What depends on it?', 'What breaks if I change it?', 'Is it GDPR compliant?'],
+  range: ['What changed in this range?', 'What is the risk in these commits?', 'Which files changed most?', 'Was anything unrelated mixed in?'],
+}
 
 const METHOD: Record<ChatResponse['mode'], string> = {
   ai: 'model + verified citations',

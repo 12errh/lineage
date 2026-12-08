@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useDragControls, type PanInfo } from "motion/react";
 import { FileSearch, ListFilter, Search, Sparkles, X } from "lucide-react";
 import { useApp, NO_FILTERS } from "../store";
-import { AUTHORS } from "../lib/data";
 import { CommitList } from "./CommitGraph";
 import { Inspector } from "./Inspector";
 import { Button, Kbd, Segmented, SPRING } from "./ui";
