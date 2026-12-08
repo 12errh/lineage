@@ -1,17 +1,32 @@
-# Lineage
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/lineage-mark-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/lineage-mark-light.svg">
+    <img src="docs/assets/lineage-mark-light.svg" alt="Lineage logo" width="64" height="68">
+  </picture>
+</p>
 
-**Read a repository's history like a story.**
+<h1 align="center">Lineage</h1>
 
-Lineage turns an unfamiliar public GitHub repository into an explorable history in under five minutes: the real commit DAG, plain-English explanations of changes, an import-derived module map, and a chatbot whose every answer cites commits and files from that repository.
+<p align="center"><strong>Read a repository's history like a story.</strong></p>
 
-[![Node.js](https://img.shields.io/badge/node-22%20%7C%2024%20%7C%2026-339933?logo=node.js&logoColor=white)](https://nodejs.org)
-[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![React](https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB)](https://react.dev)
-[![Fastify](https://img.shields.io/badge/Fastify-5-000000?logo=fastify&logoColor=white)](https://fastify.dev)
-[![Tests](https://img.shields.io/badge/tests-131%20passing-2ea44f)](#tests)
-[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+<p align="center">
+  Lineage turns an unfamiliar public GitHub repository into an explorable history in under five minutes:
+  the real commit DAG, plain-English explanations of changes, an import-derived module map, and a
+  chatbot whose every answer cites commits and files from that repository.
+</p>
 
-Built for **RASathon 1.0 — Git History Explorer**.
+<p align="center">
+  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-22%20%7C%2024%20%7C%2026-339933?logo=node.js&logoColor=white" alt="Node.js 22, 24 or 26"></a>
+  <a href="https://www.typescriptlang.org"><img src="https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white" alt="TypeScript strict"></a>
+  <a href="https://react.dev"><img src="https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB" alt="React 19"></a>
+  <a href="https://fastify.dev"><img src="https://img.shields.io/badge/Fastify-5-000000?logo=fastify&logoColor=white" alt="Fastify 5"></a>
+  <a href="https://github.com/12errh/lineage"><img src="https://img.shields.io/badge/GitHub-12errh%2Flineage-181717?logo=github&logoColor=white" alt="GitHub repository"></a>
+  <a href="#tests"><img src="https://img.shields.io/badge/tests-133%20passing-2ea44f" alt="133 tests passing"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT licence"></a>
+</p>
+
+<p align="center">Built for <strong>RASathon 1.0 — Git History Explorer</strong>.</p>
 
 ---
 
