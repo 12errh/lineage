@@ -9,7 +9,7 @@ const { port } = config()
 const app = await buildApp({ logger: { level: 'info' } })
 
 try {
-  await app.listen({ host: '127.0.0.1', port })
+  await app.listen({ host: process.env.HOST ?? '0.0.0.0', port })
 } catch (error) {
   app.log.error(error)
   process.exit(1)
