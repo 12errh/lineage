@@ -112,7 +112,7 @@ export async function explainModulePurpose(root: string, module: ModuleInfo, gra
           { role: 'system', content: 'You describe source modules precisely and conservatively using only supplied evidence.' },
           { role: 'user', content: prompt },
         ],
-        { temperature: 0.1, timeoutMs: 10_000, maxTokens: 160 },
+        { temperature: 0.1, timeoutMs: 10_000, maxTokens: 512 },
       )
       return { purpose: raw.purpose, citations }
     })

@@ -103,16 +103,22 @@ export default function Landing() {
       const target = document.getElementById("intake-panel");
       if (!target) return;
       const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
-      if (lenisRef.current && !reduced) {
-        const centerOffset = (window.innerHeight - target.offsetHeight) / 2;
-        lenisRef.current.scrollTo(target, {
-          offset: centerOffset,
-          duration: 1.05,
-          easing: (x) => 1 - Math.pow(1 - x, 4),
-        });
-      } else {
-        target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
-      }
+      const margin = 32;
+      const rect = target.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const maxScroll = document.documentElement.scrollHeight - vh;
+      if (rect.top >= margin && rect.bottom <= vh - margin) return;
+      const absTop = window.scrollY + rect.top;
+      const absBottom = absTop + rect.height;
+      // Taller than the viewport: align its top. Otherwise scroll only far
+      // enough to reveal the whole form — never center it or overshoot.
+      const next = rect.height > vh - margin * 2
+        ? absTop - margin
+        : absBottom - vh + margin;
+      window.scrollTo({
+        top: Math.min(maxScroll, Math.max(0, next)),
+        behavior: reduced ? "auto" : "smooth",
+      });
     }, 120);
   };
   const analyze = (u?: string) => { intake.submit(u); revealIntake(); };
@@ -166,7 +172,7 @@ export default function Landing() {
           ))}
         </motion.div>
 
-        <div id="intake-panel" className="scroll-mt-24">
+        <div id="intake-panel" className={cn("scroll-mt-24", intake.status === "running" && "min-h-[360px]")}>
           <IntakePanel intake={intake} onOpen={open} />
         </div>
 
