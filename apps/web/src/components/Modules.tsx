@@ -18,7 +18,6 @@ export default function Modules() {
   const wrap = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const [zoom, setZoom] = useState(1);
-  const [origin, setOrigin] = useState("50% 50%");
   const [viewKey, setViewKey] = useState(0);
   useEffect(() => { if (modulesState === "idle") loadModules(); }, [modulesState, loadModules]);
   const loading = modulesState === "idle" || modulesState === "loading";
@@ -38,30 +37,37 @@ export default function Modules() {
   const cyc = useMemo(() => new Set(edges.filter((e) => isCycleEdge(edges, e)).flatMap((e) => [e.from, e.to])), [edges]);
   const blastSet = useMemo(() => (mod ? new Map(blastRadius(edges, mod).map((b) => [b.id, b.depth])) : new Map<string, number>()), [edges, mod]);
 
-  const MIN_ZOOM = 0.35, MAX_ZOOM = 2.5;
+  const MIN_ZOOM = 0.12, MAX_ZOOM = 2.5;
   const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z));
   const fitZoom = () => {
     const el = wrap.current;
     if (!el) return 1;
     return clampZoom(Math.min((el.clientWidth - 96) / W, (el.clientHeight - 96) / H, 1.5));
   };
-  const resetView = () => { setZoom(1); setOrigin("50% 50%"); setViewKey((k) => k + 1); };
-  const fitView = () => { setZoom(fitZoom()); setOrigin("50% 50%"); setViewKey((k) => k + 1); };
+  const resetView = () => { setZoom(1); setViewKey((k) => k + 1); };
+  const fitView = () => { setZoom(fitZoom()); setViewKey((k) => k + 1); };
 
   useEffect(() => {
     const el = wrap.current;
     if (!el || loading || modules.length === 0) return;
     setZoom(fitZoom());
-    setOrigin("50% 50%");
   }, [modules, loading, W, H]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      if (!loading && modules.length > 0) setZoom(fitZoom());
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [loading, modules.length, W, H]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
-      const rect = el.getBoundingClientRect();
-      setOrigin(`${event.clientX - rect.left}px ${event.clientY - rect.top}px`);
       setZoom((z) => clampZoom(z * (event.deltaY < 0 ? 1.12 : 1 / 1.12)));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
@@ -117,9 +123,9 @@ export default function Modules() {
         ) : modules.length === 0 ? (
           <div className="grid h-full place-items-center px-6 text-center"><p className="max-w-sm text-[13px] leading-5 text-ink-3">No supported source files were found. Lineage maps TypeScript, JavaScript, Python and Java today.</p></div>
         ) : (
-          <div className="absolute inset-0 grid place-items-center overflow-hidden pt-14 pb-14">
-          <div style={{ transform: `scale(${zoom})`, transformOrigin: origin }}>
-          <motion.div key={viewKey} drag dragElastic={0.12} dragMomentum dragTransition={{ power: 0.25, timeConstant: 260 }} dragConstraints={{ left: -Math.max(240, W / 3), right: Math.max(240, W / 3), top: -Math.max(160, H / 3), bottom: Math.max(160, H / 3) }}
+          <div className="absolute inset-0 overflow-hidden">
+          <div className="absolute top-1/2 left-1/2" style={{ transform: `translate(-50%, -50%) scale(${zoom})` }}>
+          <motion.div key={viewKey} drag dragElastic={0.12} dragMomentum dragTransition={{ power: 0.25, timeConstant: 260 }} dragConstraints={{ left: -Math.max(240, W / 2), right: Math.max(240, W / 2), top: -Math.max(160, H / 2), bottom: Math.max(160, H / 2) }}
             onDragStart={() => { dragging.current = true; setHover(null); }} onDragEnd={() => setTimeout(() => (dragging.current = false), 0)}
             className="relative cursor-grab active:cursor-grabbing" style={{ width: W, height: H }} onClick={() => !dragging.current && selectModule(null)}>
             <svg className="absolute inset-0" width={W} height={H} fill="none">
