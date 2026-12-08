@@ -1,0 +1,12 @@
+node_modules
+**/node_modules
+.git
+.env
+.env.*
+brag-output-*
+shots
+dist
+coverage
+test-results
+playwright-report
+*.log
