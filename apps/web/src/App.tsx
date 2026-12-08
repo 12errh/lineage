@@ -30,9 +30,13 @@ function Toast() {
 }
 
 function Workspace() {
-  const { view } = useApp();
+  const { view, restoring } = useApp();
   const [booting, setBooting] = useState(true);
-  useEffect(() => { const t = setTimeout(() => setBooting(false), 900); return () => clearTimeout(t); }, []);
+  useEffect(() => {
+    if (restoring) return;
+    const t = setTimeout(() => setBooting(false), 900);
+    return () => clearTimeout(t);
+  }, [restoring]);
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-bg">
       <TopBar />

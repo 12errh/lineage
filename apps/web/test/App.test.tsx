@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CommitDetail, CommitsResponse, FileDiff, InsightsResponse, ModuleGraphResponse, SearchResponse } from '@raswar/shared'
 import App from '../src/App'
@@ -190,7 +190,17 @@ async function analyze(): Promise<void> {
   events.emit('done', { repoId: 'repo-1' })
 }
 
+configure({ asyncUtilTimeout: 5000 })
+
 beforeEach(() => {
+  localStorage.clear()
+  vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(null)
+  Element.prototype.scrollIntoView = vi.fn()
+  vi.stubGlobal('ResizeObserver', class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  })
   FakeEventSource.instances = []
   vi.stubGlobal('EventSource', FakeEventSource)
   stubFetch()

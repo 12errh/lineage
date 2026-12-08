@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AUTHORS, BRANCHES, BY_SHA, COMMITS, type Commit } from "./lib/data";
 import { adaptCommits, type RepoSummary } from "./lib/adapt";
-import { getAvatars, getCommitDetail, getCommitDiff, getCommits, getHealth, getInsights, getModules } from "./lib/api";
+import { createRepo, getAvatars, getCommitDetail, getCommitDiff, getCommits, getHealth, getInsights, getModules, getRepo, type RepoSnapshot } from "./lib/api";
+import { clearWorkspace, loadWorkspace, saveWorkspace } from "./lib/persist";
 import type { CommitDetail, FileDiff, InsightsResponse, ModuleGraphResponse } from "@raswar/shared";
 import type { Scope } from "./lib/ai";
 
@@ -51,6 +52,7 @@ interface Ctx {
   runtime: { node: string; git: string };
   settings: boolean; setSettings: (b: boolean) => void;
   toast: string | null; flash: (m: string) => void;
+  restoring: boolean;
 }
 function filterParams(filters: Filters): Record<string, string> {
   const params: Record<string, string> = {};
@@ -69,8 +71,11 @@ const C = createContext<Ctx>(null!);
 export const useApp = () => useContext(C);
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [stage, setStage] = useState<Ctx["stage"]>("landing");
-  const [repo, setRepo] = useState<RepoSummary | null>(null);
+  const [saved] = useState(loadWorkspace);
+  const [restoring, setRestoring] = useState(Boolean(saved?.repo));
+  const restoredSha = useRef(saved?.sha ?? "");
+  const [stage, setStage] = useState<Ctx["stage"]>(saved?.repo ? "workspace" : "landing");
+  const [repo, setRepo] = useState<RepoSummary | null>(saved?.repo ?? null);
   const [commits, setCommits] = useState<Commit[]>(COMMITS);
   const [total, setTotal] = useState(COMMITS.length);
   const [bySha, setBySha] = useState<Record<string, Commit>>(BY_SHA);
@@ -91,16 +96,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [patches, setPatches] = useState<Record<string, LoadState<FileDiff>>>({});
   const detailInflight = useRef(new Set<string>());
   const patchInflight = useRef(new Set<string>());
-  const [view, setView] = useState<View>("history");
-  const [sha, setSha] = useState(COMMITS[0].sha);
-  const [file, setFile] = useState<string | null>(null);
-  const [mod, setMod] = useState<string | null>(null);
-  const [filters, setF] = useState<Filters>(NO_FILTERS);
-  const [theme, setTheme] = useState<"light" | "dark">(() => (window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? "dark" : "light"));
+  const [view, setView] = useState<View>(saved?.view ?? "history");
+  const [sha, setSha] = useState(saved?.sha || COMMITS[0].sha);
+  const [file, setFile] = useState<string | null>(saved?.file ?? null);
+  const [mod, setMod] = useState<string | null>(saved?.mod ?? null);
+  const [filters, setF] = useState<Filters>(saved?.filters ?? NO_FILTERS);
+  const [theme, setTheme] = useState<"light" | "dark">(() => saved?.theme ?? (window.matchMedia?.("(prefers-color-scheme: dark)")?.matches ? "dark" : "light"));
   const [palette, setPalette] = useState(false);
   const [range, setRange] = useState(false);
   const [chat, setChat] = useState(false);
-  const [scopeKind, setScopeKind] = useState<Scope["kind"]>("global");
+  const [scopeKind, setScopeKind] = useState<Scope["kind"]>(saved?.scopeKind ?? "global");
   const [settings, setSettings] = useState(false);
   const [llm, setL] = useState<LLM>({ baseUrl: "https://api.groq.com/openai/v1", model: "", provider: "groq", status: "checking" });
   const [runtime, setRuntime] = useState({ node: "", git: "" });
@@ -128,12 +133,65 @@ export function AppProvider({ children }: { children: ReactNode }) {
       alive = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!saved?.repo) {
+      setRestoring(false);
+      return;
+    }
+    let cancelled = false;
+    const waitReady = async (repoId: string): Promise<RepoSnapshot> => {
+      for (let attempt = 0; attempt < 60; attempt += 1) {
+        const snapshot = await getRepo(repoId);
+        if (snapshot.status === "ready") return snapshot;
+        if (snapshot.status === "error") throw new Error("repository restore failed");
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+      throw new Error("repository restore timed out");
+    };
+    void (async () => {
+      try {
+        let snapshot: RepoSnapshot;
+        try {
+          snapshot = await getRepo(saved.repo.id);
+        } catch {
+          // The API cache is memory-only; recreate it from the saved URL after a server restart.
+          const created = await createRepo(saved.repo.url);
+          snapshot = await waitReady(created.repoId);
+        }
+        if (cancelled) return;
+        if (snapshot.status !== "ready") snapshot = await waitReady(snapshot.id);
+        if (cancelled) return;
+        setRepo({ ...snapshot, defaultBranch: snapshot.defaultBranch ?? saved.repo.defaultBranch });
+        setStage("workspace");
+        setRestoring(false);
+      } catch {
+        if (cancelled) return;
+        clearWorkspace();
+        setRepo(null);
+        setStage("landing");
+        setRestoring(false);
+      }
+    })();
+    return () => { cancelled = true; };
+    // The snapshot is read once on mount; later saves must not restart the restore.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   shaRef.current = sha;
 
   useEffect(() => {
     // Workspace honours the system theme; landing is always dark.
     document.documentElement.classList.toggle("dark", stage === "landing" || theme === "dark");
   }, [theme, stage]);
+
+  useEffect(() => {
+    if (restoring) return;
+    if (stage === "workspace" && repo) {
+      saveWorkspace({ version: 1, repo, view, sha, file, mod, filters, theme, scopeKind });
+    } else if (stage === "landing") {
+      clearWorkspace();
+    }
+  }, [stage, repo, view, sha, file, mod, filters, theme, scopeKind, restoring]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -176,7 +234,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [repo, patches]);
   const loadModules = useCallback(() => {
     const repoId = repo?.id;
-    if (!repoId || modulesInflight.current) return;
+    if (!repoId || restoring || modulesInflight.current) return;
     modulesInflight.current = true;
     setModulesState("loading");
     setModulesError(null);
@@ -184,19 +242,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .then((data) => { setModules(data); setModulesState("ready"); })
       .catch((error: unknown) => { setModulesState("error"); setModulesError(error instanceof Error ? error.message : "module graph unavailable"); })
       .finally(() => { modulesInflight.current = false; });
-  }, [repo]);
+  }, [repo, restoring]);
   useEffect(() => {
-    if (stage !== "workspace" || !repo) return;
+    if (stage !== "workspace" || !repo || restoring) return;
     let cancelled = false;
     getAvatars(repo.id)
       .then((data) => { if (!cancelled) setAvatars((prev) => ({ ...prev, ...data.avatars })); })
       .catch(() => { /* initials stay */ });
     return () => { cancelled = true; };
-  }, [stage, repo]);
+  }, [stage, repo, restoring]);
 
   const loadInsights = useCallback((repoIdOverride?: string) => {
     const repoId = repoIdOverride ?? repo?.id;
-    if (!repoId || insightsInflight.current) return;
+    if (!repoId || restoring || insightsInflight.current) return;
     insightsInflight.current = true;
     setInsightsState("loading");
     setInsightsError(null);
@@ -204,7 +262,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .then((data) => { setInsights(data); setInsightsState("ready"); })
       .catch((error: unknown) => { setInsightsState("error"); setInsightsError(error instanceof Error ? error.message : "insights unavailable"); })
       .finally(() => { insightsInflight.current = false; });
-  }, [repo]);
+  }, [repo, restoring]);
   const scope: Scope = scopeKind === "commit" ? { kind: "commit", sha } : scopeKind === "module" && mod ? { kind: "module", id: mod } : { kind: "global" };
 
   const enterWorkspace = useCallback((next: RepoSummary, moduleId?: string) => {
@@ -232,10 +290,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setTotal(0);
     setAvatars({});
     initialized.current = false;
+    restoredSha.current = "";
   }, []);
 
   useEffect(() => {
-    if (!repo || stage !== "workspace") return;
+    if (!repo || stage !== "workspace" || restoring) return;
     const controller = new AbortController();
     const params = filterParams(filters);
     const delay = filters.q.trim() ? 220 : 0;
@@ -252,8 +311,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
           setAuthors({ ...AUTHORS });
           setTotal(response.total);
           if (!initialized.current) {
-            setSha(response.headSha);
             initialized.current = true;
+            const remembered = restoredSha.current;
+            restoredSha.current = "";
+            if (remembered && adapted.bySha[remembered]) setSha(remembered);
+            else {
+              setSha(response.headSha);
+              if (remembered) setFile(null);
+            }
           } else if (!adapted.bySha[shaRef.current] && adapted.commits[0]) {
             setSha(adapted.commits[0].sha);
           }
@@ -270,7 +335,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [repo, stage, filters, flash]);
+  }, [repo, stage, filters, flash, restoring]);
 
   const value = useMemo<Ctx>(() => ({
     stage, setStage, repo, enterWorkspace, commits, total, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights,
@@ -280,8 +345,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     theme, toggleTheme: () => setTheme((t) => (t === "dark" ? "light" : "dark")),
     palette, setPalette, range, setRange, chat, setChat, scope,
     setScopeKind: (k) => setScopeKind(k === "module" && !mod ? "global" : k),
-    llm, setLlm: (l) => setL((p) => ({ ...p, ...l })), runtime, settings, setSettings, toast, flash,
-  }), [stage, repo, enterWorkspace, commits, total, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch]); // eslint-disable-line react-hooks/exhaustive-deps
+    llm, setLlm: (l) => setL((p) => ({ ...p, ...l })), runtime, settings, setSettings, toast, flash, restoring,
+  }), [stage, repo, enterWorkspace, commits, total, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch, restoring]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <C.Provider value={value}>{children}</C.Provider>;
 }
