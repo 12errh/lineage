@@ -33,6 +33,10 @@ export async function applyLlmSettings(settings: LlmSettingsRequest): Promise<Ll
   return body(await fetch('/api/settings/llm', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(settings) }))
 }
 
+export async function resetLlmSettings(): Promise<LlmSettingsResponse> {
+  return body(await fetch('/api/settings/llm', { method: 'DELETE' }))
+}
+
 export async function createRepo(url: string): Promise<{ repoId: string; cached: boolean }> {
   return body(await fetch('/api/repos', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }) }))
 }

@@ -1,11 +1,17 @@
 /** Wire contracts shared by the server and the web app. */
 
+export type LlmKeySource = 'env' | 'settings' | 'none'
+
 export interface LlmStatus {
   configured: boolean
   baseUrl: string
   model: string
   provider: string
   reachable: boolean
+  /** Where the active API key comes from. */
+  keySource: LlmKeySource
+  /** True when any Settings override is active over the .env defaults. */
+  overridden: boolean
 }
 
 export interface HealthResponse {

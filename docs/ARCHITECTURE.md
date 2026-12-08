@@ -33,7 +33,7 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 - Only `src/server.ts` binds a port. Tests call `buildApp()` and use `app.inject()`.
 - All git access through `util/exec.ts`: `execFile('git', [...args])`, 4-slot concurrency queue, 120 s default timeout, `GIT_TERMINAL_PROMPT=0`.
 - All LLM access through `ai/provider.ts`: 45 s timeout, 2 retries with 500 ms/1500 ms backoff, temperature 0.2. JSON is requested in the prompt and parsed locally; one repair retry, no `response_format` field (some providers reject it with `json_validate_failed`).
-- LLM credentials live in memory (env at boot, optional `PUT /api/settings/llm`). `health` reports presence and reachability, never the value. A runtime override applies to the next request and is never persisted.
+- LLM credentials are layered: `.env` is the deployment default, and an optional `PUT /api/settings/llm` override lives in memory. An environment key is used automatically; Settings only overrides fields it supplies. `DELETE /api/settings/llm` clears the override. `health` reports presence, key source (`env` / `settings` / `none`), override state and reachability, never the value.
 - Long operations stream over SSE. Nothing batch-blocks the HTTP thread.
 
 ## Web client

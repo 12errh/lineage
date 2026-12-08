@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import type { LlmModelsResponse, LlmSettingsRequest, LlmSettingsResponse } from '@raswar/shared'
 import { AppError } from '../errors'
-import { setLlmOverride } from '../config'
+import { resetLlmOverride, setLlmOverride } from '../config'
 import { listModels } from '../ai/provider'
 import { llmStatus } from '../ai/status'
 
@@ -30,6 +30,12 @@ export async function settingsRoutes(app: FastifyInstance): Promise<void> {
       ...(body.apiKey && body.apiKey.trim() !== '' ? { apiKey: body.apiKey.trim() } : {}),
     })
 
+    reply.code(200)
+    return { applied: true, llm: await llmStatus(2500) }
+  })
+
+  app.delete('/api/settings/llm', async (_request, reply): Promise<LlmSettingsResponse> => {
+    resetLlmOverride()
     reply.code(200)
     return { applied: true, llm: await llmStatus(2500) }
   })

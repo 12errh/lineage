@@ -95,6 +95,17 @@ First clone takes a few seconds; a second visit to the same URL is instant from 
 
 If port `8787` is taken, set `PORT=8801` in `.env`; the Vite proxy follows it.
 
+### Configuration precedence
+
+Both paths are supported and they layer:
+
+1. **`.env`** is the deployment default. Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` and the app uses them immediately — no Settings visit required.
+2. **Settings** is an optional runtime override held in server memory. It applies to the next request without a restart and is never written to disk.
+3. An empty key field keeps the active key. A key from `.env` stays in use even if you only change the model or provider in Settings.
+4. **Use .env** clears the runtime override and returns to the deployment defaults.
+
+This lets a self-hoster configure one key in `.env`, while a deployment with no key can be configured from the UI.
+
 ### No API key?
 
 Everything structural still works. Explanations fall back to deterministic prose built from the commit message, files and ± counts, labelled `heuristic`. The chat reports that AI is unavailable rather than fabricating an answer. If evaluation provides a key, enter it in **Settings → AI**; it is never written to disk.

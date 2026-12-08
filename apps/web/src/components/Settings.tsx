@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Check, CircleAlert, Eye, EyeOff, KeyRound, Loader2, RefreshCw, Settings2, X } from "lucide-react";
+import { Check, CircleAlert, Eye, EyeOff, KeyRound, Loader2, RefreshCw, RotateCcw, Settings2, X } from "lucide-react";
+import type { LlmStatus } from "@raswar/shared";
 import { useApp } from "../store";
 import { Button, IconButton, SPRING_FAST, useSurfaceMotion } from "./ui";
-import { applyLlmSettings, getLlmModels } from "../lib/api";
+import { applyLlmSettings, getLlmModels, resetLlmSettings } from "../lib/api";
 import { cn } from "../utils/cn";
 import { Select } from "./Select";
 
@@ -28,6 +29,7 @@ export function SettingsDialog() {
   const [model, setModel] = useState(llm.model || MODELS[0]);
   const [models, setModels] = useState<string[]>([]);
   const [loadingModels, setLoadingModels] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [base, setBase] = useState(llm.baseUrl);
   useEffect(() => {
     if (!settings) return;
@@ -53,16 +55,23 @@ export function SettingsDialog() {
       setLoadingModels(false);
     }
   };
+  const applyStatus = (status: LlmStatus) => {
+    setLlm({
+      baseUrl: status.baseUrl,
+      model: status.model,
+      provider: status.provider,
+      status: status.configured ? (status.reachable ? "reachable" : "unreachable") : "none",
+      keySource: status.keySource,
+      overridden: status.overridden,
+    });
+    setBase(status.baseUrl);
+    setModel(status.model);
+  };
   const save = async () => {
     setLlm({ status: "checking", baseUrl: base });
     try {
       const response = await applyLlmSettings({ baseUrl: base, model, ...(key.trim() ? { apiKey: key.trim() } : {}) });
-      setLlm({
-        baseUrl: response.llm.baseUrl,
-        model: response.llm.model,
-        provider: response.llm.provider,
-        status: response.llm.configured ? (response.llm.reachable ? "reachable" : "unreachable") : "none",
-      });
+      applyStatus(response.llm);
       setKey("");
       flash(
         response.llm.reachable
@@ -72,6 +81,21 @@ export function SettingsDialog() {
     } catch (error) {
       setLlm({ status: "unreachable" });
       flash(error instanceof Error ? error.message : "Couldn't apply settings.");
+    }
+  };
+  const reset = async () => {
+    setResetting(true);
+    setLlm({ status: "checking" });
+    try {
+      const response = await resetLlmSettings();
+      applyStatus(response.llm);
+      setKey("");
+      flash(response.llm.configured ? "Runtime override cleared. Using .env again." : "Runtime override cleared. No key configured.");
+    } catch (error) {
+      setLlm({ status: "unreachable" });
+      flash(error instanceof Error ? error.message : "Couldn't reset settings.");
+    } finally {
+      setResetting(false);
     }
   };
 
@@ -124,7 +148,12 @@ export function SettingsDialog() {
                     options={(models.length ? models : [model, ...MODELS.filter((m) => m !== model)]).map((m) => ({ value: m, label: m }))} />
                 </div>
                 <label className="block">
-                  <span className="mb-1 flex items-center gap-1 text-[12px] text-ink-3"><KeyRound size={11} />API key <span className="text-ink-4">· held in memory only</span></span>
+                  <span className="mb-1 flex items-center gap-1 text-[12px] text-ink-3">
+                    <KeyRound size={11} />API key
+                    <span className="text-ink-4">
+                      · {llm.keySource === "env" ? "using .env" : llm.keySource === "settings" ? "from Settings · memory only" : "held in memory only"}
+                    </span>
+                  </span>
                   <div className="relative">
                     <input type={show ? "text" : "password"} value={key} onChange={(e) => setKey(e.target.value)} placeholder="gsk_…" autoComplete="off"
                       className="h-10 w-full rounded-control-lg border-[0.5px] border-line-strong bg-surface pr-10 pl-3 font-mono text-[12.5px] outline-none focus:border-brand" />
@@ -133,7 +162,22 @@ export function SettingsDialog() {
                     </button>
                   </div>
                 </label>
-                <p className="text-[12px] leading-[18px] text-ink-4">Leave the key empty to keep the current one. Runtime changes apply to the next request — no restart.</p>
+                <p className="text-[12px] leading-[18px] text-ink-4">
+                  {llm.keySource === "env"
+                    ? "A key from .env is active. Leave this empty to keep using it; paste a key only to override it for this server session."
+                    : llm.keySource === "settings"
+                      ? "A key from Settings is active for this server session. Leave this empty to keep it."
+                      : "No key configured. Paste a provider key to enable AI; it is held in server memory and never written to disk."}
+                </p>
+                {llm.overridden && (
+                  <div className="flex items-center justify-between gap-3 rounded-control-lg border-[0.5px] border-line-strong px-3 py-2 text-[12px]">
+                    <span className="text-ink-3"><span className="font-medium text-ink-2">Settings override active.</span> Reset to fall back to .env.</span>
+                    <button type="button" onClick={() => void reset()} disabled={resetting || llm.status === "checking"}
+                      className="press inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-brand hover:underline disabled:opacity-50">
+                      {resetting ? <Loader2 size={11} className="animate-spin" /> : <RotateCcw size={11} />} Use .env
+                    </button>
+                  </div>
+                )}
               </section>
 
               <div className="flex items-center gap-2 rounded-control-lg bg-hover px-3 py-2.5 text-[12.5px]" role="status">

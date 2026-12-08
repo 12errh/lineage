@@ -129,13 +129,16 @@ function stubFetch(): void {
       return jsonResponse({ repoId: 'repo-1', cached: false })
     }
     if (url === '/api/health') {
-      return jsonResponse({ node: '26.13.1', git: { version: '2.56.1' }, llm: { configured: true, baseUrl: 'https://api.groq.com/openai/v1', model: 'env-model', provider: 'groq', reachable: true }, cacheDir: '/tmp/cache' })
+      return jsonResponse({ node: '26.13.1', git: { version: '2.56.1' }, llm: { configured: true, baseUrl: 'https://api.groq.com/openai/v1', model: 'env-model', provider: 'groq', reachable: true, keySource: 'env', overridden: false }, cacheDir: '/tmp/cache' })
     }
     if (url === '/api/settings/llm/models') return jsonResponse({ models: ['runtime-model', 'other-model'] })
     if (url === '/api/settings/llm' && init?.method === 'PUT') {
       const payload = JSON.parse(String(init.body)) as { baseUrl: string; model: string; apiKey?: string }
       expect(payload).toEqual({ baseUrl: 'https://api.groq.com/openai/v1', model: 'runtime-model', apiKey: 'runtime-key' })
-      return jsonResponse({ applied: true, llm: { configured: true, baseUrl: payload.baseUrl, model: payload.model, provider: 'groq', reachable: true } })
+      return jsonResponse({ applied: true, llm: { configured: true, baseUrl: payload.baseUrl, model: payload.model, provider: 'groq', reachable: true, keySource: 'settings', overridden: true } })
+    }
+    if (url === '/api/settings/llm' && init?.method === 'DELETE') {
+      return jsonResponse({ applied: true, llm: { configured: true, baseUrl: 'https://api.groq.com/openai/v1', model: 'env-model', provider: 'groq', reachable: true, keySource: 'env', overridden: false } })
     }
     if (url === '/api/repos/repo-1') return jsonResponse(SNAPSHOT)
     if (url === '/api/repos/repo-1/commits') return jsonResponse(GRAPH)
@@ -396,6 +399,10 @@ describe('repository intake', () => {
     fireEvent.change(within(dialog).getByPlaceholderText('gsk_…'), { target: { value: 'runtime-key' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save & test' }))
     await waitFor(() => expect(within(dialog).getByText(/groq · runtime-model · reachable/)).toBeTruthy())
+    expect(within(dialog).getByText('Settings override active.')).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: /Use \.env/ }))
+    await waitFor(() => expect(within(dialog).getByText(/groq · env-model · reachable/)).toBeTruthy())
+    expect(within(dialog).getByText(/using \.env/)).toBeTruthy()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close settings' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull())
   })

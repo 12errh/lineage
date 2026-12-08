@@ -228,7 +228,7 @@ describe('settings and health', () => {
     const app = await buildApp()
     try {
       const before = await app.inject({ method: 'GET', url: '/api/health' })
-      expect(before.json().llm).toMatchObject({ configured: true, model: 'env-model', reachable: true })
+      expect(before.json().llm).toMatchObject({ configured: true, model: 'env-model', reachable: true, keySource: 'env', overridden: false })
       expect(before.body).not.toContain('env-secret-key')
 
       const put = await app.inject({
@@ -237,7 +237,7 @@ describe('settings and health', () => {
         payload: { baseUrl: alternate.baseUrl, model: 'runtime-model', apiKey: 'runtime-key' },
       })
       expect(put.statusCode).toBe(200)
-      expect(put.json().llm).toMatchObject({ model: 'runtime-model', reachable: true })
+      expect(put.json().llm).toMatchObject({ model: 'runtime-model', reachable: true, keySource: 'settings', overridden: true })
       expect(put.body).not.toContain('runtime-key')
       expect(put.body).not.toContain('env-secret-key')
 
@@ -250,8 +250,67 @@ describe('settings and health', () => {
       expect(alternate.chat[0]?.body.model).toBe('runtime-model')
 
       const after = await app.inject({ method: 'GET', url: '/api/health' })
-      expect(after.json().llm).toMatchObject({ model: 'runtime-model', reachable: true })
+      expect(after.json().llm).toMatchObject({ model: 'runtime-model', reachable: true, keySource: 'settings', overridden: true })
       expect(after.body).not.toContain('runtime-key')
+
+      const reset = await app.inject({ method: 'DELETE', url: '/api/settings/llm' })
+      expect(reset.statusCode).toBe(200)
+      expect(reset.json().llm).toMatchObject({ configured: true, model: 'env-model', reachable: true, keySource: 'env', overridden: false })
+      expect(reset.body).not.toContain('runtime-key')
+      expect(reset.body).not.toContain('env-secret-key')
+
+      primary.replies = [{ content: '{"answer":"env again"}' }]
+      const reverted = await generateJson<{ answer: string }>(messages)
+      expect(reverted.answer).toBe('env again')
+      expect(primary.chat[0]?.auth).toBe('Bearer env-secret-key')
+      expect(primary.chat[0]?.body.model).toBe('env-model')
+    } finally {
+      await app.close()
+    }
+  })
+
+  it('keeps the .env key when Settings changes only the provider and model', async () => {
+    const app = await buildApp()
+    try {
+      const put = await app.inject({
+        method: 'PUT',
+        url: '/api/settings/llm',
+        payload: { baseUrl: alternate.baseUrl, model: 'runtime-model' },
+      })
+      expect(put.statusCode).toBe(200)
+      expect(put.json().llm).toMatchObject({ configured: true, keySource: 'env', overridden: true })
+
+      primary.replies = [{ content: '{"answer":"unused"}' }]
+      alternate.replies = [{ content: '{"answer":"env key on alternate"}' }]
+      const generated = await generateJson<{ answer: string }>(messages)
+      expect(generated.answer).toBe('env key on alternate')
+      expect(primary.chat).toHaveLength(0)
+      expect(alternate.chat[0]?.auth).toBe('Bearer env-secret-key')
+    } finally {
+      await app.close()
+    }
+  })
+
+  it('lets a user add a key through Settings when the deployment has none', async () => {
+    delete process.env.LLM_API_KEY
+    const app = await buildApp()
+    try {
+      const before = await app.inject({ method: 'GET', url: '/api/health' })
+      expect(before.json().llm).toMatchObject({ configured: false, keySource: 'none', overridden: false })
+
+      const put = await app.inject({
+        method: 'PUT',
+        url: '/api/settings/llm',
+        payload: { baseUrl: alternate.baseUrl, model: 'runtime-model', apiKey: 'user-key' },
+      })
+      expect(put.statusCode).toBe(200)
+      expect(put.json().llm).toMatchObject({ configured: true, keySource: 'settings', overridden: true })
+      expect(put.body).not.toContain('user-key')
+
+      alternate.replies = [{ content: '{"answer":"user key"}' }]
+      const generated = await generateJson<{ answer: string }>(messages)
+      expect(generated.answer).toBe('user key')
+      expect(alternate.chat[0]?.auth).toBe('Bearer user-key')
     } finally {
       await app.close()
     }
@@ -278,7 +337,7 @@ describe('settings and health', () => {
     const app = await buildApp()
     try {
       const response = await app.inject({ method: 'GET', url: '/api/health' })
-      expect(response.json().llm).toMatchObject({ configured: false, reachable: false })
+      expect(response.json().llm).toMatchObject({ configured: false, reachable: false, keySource: 'none', overridden: false })
       expect(primary.modelsCalls).toBe(0)
     } finally {
       await app.close()

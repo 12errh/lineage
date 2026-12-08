@@ -22,7 +22,7 @@ describe('GET /api/health', () => {
       const body = response.json()
       expect(body.node).toBe(process.version)
       expect(body.git.version).toMatch(/^git \d+\.\d+/)
-      expect(body.llm).toMatchObject({ configured: false })
+      expect(body.llm).toMatchObject({ configured: false, keySource: 'none', overridden: false })
       expect(typeof body.llm.model).toBe('string')
       expect(body.cacheDir).toContain('raswar')
     } finally {

@@ -1,5 +1,5 @@
 import type { LlmStatus } from '@raswar/shared'
-import { llmConfig } from '../config'
+import { hasLlmOverride, llmConfig, llmKeySource } from '../config'
 import { listModels } from './provider'
 
 export function providerName(baseUrl: string): string {
@@ -24,6 +24,8 @@ export async function llmStatus(probeTimeoutMs = 1500): Promise<LlmStatus> {
     model: cfg.model,
     provider: providerName(cfg.baseUrl),
     reachable: false,
+    keySource: llmKeySource(),
+    overridden: hasLlmOverride(),
   }
   if (configured) {
     try {

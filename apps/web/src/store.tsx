@@ -9,7 +9,7 @@ import type { Scope } from "./lib/ai";
 export type View = "history" | "modules" | "insights";
 export interface Filters { q: string; branch: string; author: string; path: string; range: "all" | "7" | "30" }
 export const NO_FILTERS: Filters = { q: "", branch: "", author: "", path: "", range: "all" };
-export interface LLM { baseUrl: string; model: string; provider: string; status: "none" | "checking" | "reachable" | "unreachable" }
+export interface LLM { baseUrl: string; model: string; provider: string; status: "none" | "checking" | "reachable" | "unreachable"; keySource: "env" | "settings" | "none"; overridden: boolean }
 export type GraphState = "idle" | "loading" | "ready" | "error";
 export type LoadState<T> = { status: "loading" } | { status: "ready"; data: T } | { status: "error"; error: string };
 
@@ -107,7 +107,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [chat, setChat] = useState(false);
   const [scopeKind, setScopeKind] = useState<Scope["kind"]>(saved?.scopeKind ?? "global");
   const [settings, setSettings] = useState(false);
-  const [llm, setL] = useState<LLM>({ baseUrl: "https://api.groq.com/openai/v1", model: "", provider: "groq", status: "checking" });
+  const [llm, setL] = useState<LLM>({ baseUrl: "https://api.groq.com/openai/v1", model: "", provider: "groq", status: "checking", keySource: "none", overridden: false });
   const [runtime, setRuntime] = useState({ node: "", git: "" });
   const [toast, setToast] = useState<string | null>(null);
   const initialized = useRef(false);
@@ -124,6 +124,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           model: health.llm.model,
           provider: health.llm.provider,
           status: !health.llm.configured ? "none" : health.llm.reachable ? "reachable" : "unreachable",
+          keySource: health.llm.keySource,
+          overridden: health.llm.overridden,
         });
       })
       .catch(() => {

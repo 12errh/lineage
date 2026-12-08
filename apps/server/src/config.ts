@@ -31,6 +31,17 @@ export function resetLlmOverride(): void {
   override = {}
 }
 
+/** True when Settings has applied any runtime LLM override. */
+export function hasLlmOverride(): boolean {
+  return Object.keys(override).length > 0
+}
+
+/** Which layer supplies the key actually used by the next LLM call. */
+export function llmKeySource(): 'env' | 'settings' | 'none' {
+  if (override.apiKey && override.apiKey.trim() !== '') return 'settings'
+  return config().llm.apiKey !== '' ? 'env' : 'none'
+}
+
 /**
  * Read configuration from the environment on every call so tests (and the
  * Settings override) can change it without a restart.
