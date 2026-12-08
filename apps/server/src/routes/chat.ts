@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import type { ChatScope } from '@raswar/shared'
 import type { CommitFact } from '../core/gitFacts'
 import type { ModuleInfo } from '@raswar/shared'
-import { answerScoped, isSummaryQuestion, MAX_QUESTION, overviewCommits, searchPhrase, type Retrieved } from '../core/chat'
+import { answerScoped, authorOverviewAnswer, isSummaryQuestion, MAX_QUESTION, overviewCommits, searchPhrase, type Retrieved } from '../core/chat'
 import { pickaxeNeedle } from '../core/pickaxe'
 import { RangeError, resolveRange, type ResolvedRange } from '../core/range'
 import { AppError } from '../errors'
@@ -72,6 +72,10 @@ export async function chatRoutes(app: FastifyInstance, options: { store: RepoSto
 
     if (scope.kind === 'global') {
       if (isSummaryQuestion(body.question)) retrieved = { commits: overviewCommits(facts), via: 'overview' }
+      if (!retrieved) {
+        const authorOverview = authorOverviewAnswer(body.question, facts)
+        if (authorOverview) return authorOverview
+      }
       if (!retrieved) {
         const needle = pickaxeNeedle(body.question)
         if (needle) {

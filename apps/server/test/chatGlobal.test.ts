@@ -165,6 +165,58 @@ describe('POST /api/repos/:id/chat, repository scope', () => {
     }
   })
 
+  it('refuses a repository-identity question with no distinctive evidence', async () => {
+    const provider = await startFakeProvider([])
+    process.env.LLM_API_KEY = 'fake-key'
+    process.env.LLM_BASE_URL = provider.baseUrl
+    process.env.LLM_MODEL = 'fake-model'
+
+    try {
+      const { status, body } = await ask("What is the CEO's name of this project?")
+      expect(status).toBe(200)
+      expect(body.insufficient).toBe(true)
+      expect(body.mode).toBe('insufficient')
+      expect(body.reason).toBe('no_repository_evidence')
+      expect(body.citations).toEqual([])
+      expect(provider.chat()).toBe(0)
+    } finally {
+      await provider.close()
+    }
+  })
+
+  it('propagates a model refusal instead of replacing it with closest matches', async () => {
+    const provider = await startFakeProvider([
+      JSON.stringify({
+        answer: 'The evidence does not state why step 7 changed.',
+        citations: [],
+        confidence: 'low',
+        insufficient: true,
+      }),
+    ])
+    process.env.LLM_API_KEY = 'fake-key'
+    process.env.LLM_BASE_URL = provider.baseUrl
+    process.env.LLM_MODEL = 'fake-model'
+
+    try {
+      const { status, body } = await ask('Why was step 7 changed?')
+      expect(status).toBe(200)
+      expect(body.insufficient).toBe(true)
+      expect(body.mode).toBe('ai')
+      expect(body.answer).toContain('does not state why')
+      expect(provider.chat()).toBe(1)
+    } finally {
+      await provider.close()
+    }
+  })
+
+  it('refuses a why question from search facts when no commit states a reason', async () => {
+    const { status, body } = await ask('Why was step 7 changed?')
+    expect(status).toBe(200)
+    expect(body.insufficient).toBe(true)
+    expect(body.reason).toBe('no_stated_reason')
+    expect(body.mode).toBe('insufficient')
+  })
+
   it('summarizes the repository from an overview pack', async () => {
     const provider = await startFakeProvider([
       JSON.stringify({
@@ -196,6 +248,24 @@ describe('POST /api/repos/:id/chat, repository scope', () => {
     expect(body.insufficient).toBe(false)
     expect(body.mode).toBe('heuristic')
     expect(body.citations.length).toBeGreaterThan(0)
+  })
+
+  it('answers who authored the repository from commit metadata without searching', async () => {
+    const { status, body } = await ask('Who authored this repository?')
+    expect(status).toBe(200)
+    expect(body.insufficient).toBe(false)
+    expect(body.mode).toBe('heuristic')
+    expect(body.answer).toContain('Raswar Test')
+    expect(body.citations.length).toBeGreaterThan(0)
+  })
+
+  it('answers a misspelled bare author question with repository authors and guidance', async () => {
+    const { status, body } = await ask('Who auther this commit?')
+    expect(status).toBe(200)
+    expect(body.insufficient).toBe(false)
+    expect(body.mode).toBe('heuristic')
+    expect(body.answer).toContain('Raswar Test')
+    expect(body.answer).toContain('select it')
   })
 
   it('falls back to an OR search when one keyword has no exact match', async () => {

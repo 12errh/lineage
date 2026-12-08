@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process'
 import { readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { config } from '../config'
 import { AppError } from '../errors'
 import { execGit } from '../util/exec'
 import type { ParsedRepo } from './url'
 
-export const MAX_REPO_BYTES = 50 * 1024 * 1024
 export const CLONE_TIMEOUT_MS = 180_000
 
 export interface CloneResult {
@@ -125,9 +125,10 @@ export async function cloneRepo(
     throw error
   }
 
+  const limit = config().maxRepoBytes
   try {
     const sizeBytes = await directorySize(dir)
-    if (sizeBytes > MAX_REPO_BYTES) throw new AppError('TOO_LARGE', `${Math.round(sizeBytes / 1024 / 1024)} MB`)
+    if (sizeBytes > limit) throw new AppError('TOO_LARGE', `${Math.round(sizeBytes / 1024 / 1024)} MB`)
 
     const defaultBranch = await execGit(['-C', dir, 'symbolic-ref', '--short', 'HEAD'])
     const commitCount = Number(await execGit(['-C', dir, 'rev-list', '--count', '--all']))

@@ -21,19 +21,105 @@ const STOP = new Set([
   'could', 'would', 'should', 'there', 'their', 'they', 'them', 'we', 'you', 'i', 'on', 'at', 'by', 'from',
 ])
 
+const TYPOS: Record<string, string> = {
+  auther: 'author',
+  authour: 'author',
+  authr: 'author',
+  commiter: 'committer',
+  comitter: 'committer',
+  comit: 'commit',
+  writter: 'writer',
+}
+
+function normalizeQuestion(question: string): string {
+  return question
+    .toLowerCase()
+    .replace(/\b(auther|authour|authr|commiter|comitter|comit|writter)\b/g, (word) => TYPOS[word] ?? word)
+}
+
 export interface Retrieved {
   commits: CommitFact[]
   via: 'pickaxe' | 'search' | 'overview'
   needle?: string
 }
 
-class UnverifiedAnswer extends Error {}
-
 function tokens(question: string): string[] {
-  return question
-    .toLowerCase()
+  return normalizeQuestion(question)
     .split(/[^a-z0-9_./$-]+/)
     .filter((token) => token.length > 1 && !STOP.has(token))
+}
+
+type Intent = 'author' | 'date' | 'files' | 'stats' | 'reason' | 'structure' | 'summary'
+
+const INTENT_RULES: Array<[Intent, RegExp]> = [
+  ['author', /\b(author\w*|contributor\w*|committer|committed)\b|\bwho\b[^?.]*\b(wrote|written|changed|created|made|contributed|touched)\b/i],
+  ['date', /\b(when|what date|which date)\b[^?.]*\b(it|this|that|commit|change|added|introduced|created|changed|authored|committed|merged)\b/i],
+  ['files', /\b(files?|paths?|touch(ed)?|diff|changed|change)\b/i],
+  ['stats', /\b(how many|count|number|lines?|additions?|deletions?|stats?|size|churn)\b/i],
+  ['reason', /\b(why|reason|rationale|motivat\w*|purpose)\b/i],
+  ['structure', /\b(modules?|depends?|dependencies|dependency|imports?|used by|contains?|structure|graph|components?)\b/i],
+  ['summary', /\b(summar\w*|overview|describe|explain|work|ship|shipped|deliver\w*|landed|progress|activity|risk|break|impact)\b/i],
+]
+
+const REASON_CUE = /\b(because|since|due to|so that|in order to|to fix|to avoid|to support|as part of|following)\b/i
+
+function intentsOf(question: string): Set<Intent> {
+  const normalized = normalizeQuestion(question)
+  const found = new Set<Intent>()
+  for (const [intent, pattern] of INTENT_RULES) if (pattern.test(normalized)) found.add(intent)
+  return found
+}
+
+function statedReason(commit: CommitFact): boolean {
+  return REASON_CUE.test(`${commit.subject}\n${commit.body}`)
+}
+
+/**
+ * A scoped pack is small and always authoritative for meta-questions such as
+ * "who authored it" or "when" that use none of the pack's literal words. Only
+ * questions with no recognizable intent and no content-word overlap are refused
+ * before the model sees them.
+ */
+function hasEvidenceFor(question: string, pack: string): boolean {
+  if (intentsOf(question).size > 0) return true
+  const words = tokens(question)
+  if (words.length === 0) return true
+  const haystack = new Set(pack.toLowerCase().split(/[^a-z0-9_./$-]+/).filter((token) => token.length >= 3))
+  return words.some((word) => [...haystack].some((token) => token.startsWith(word) || word.startsWith(token)))
+}
+
+const GLOBAL_META: Record<string, true> = {
+  what: true, who: true, whom: true, whose: true, when: true, where: true, which: true, why: true, how: true,
+  name: true, repo: true, repository: true, project: true, history: true, commit: true, commits: true,
+  change: true, changed: true, changes: true, code: true, work: true, made: true, make: true,
+  is: true, are: true, was: true, were: true, do: true, does: true, did: true, the: true,
+}
+
+/**
+ * A global question is grounded when at least one distinctive word appears in
+ * the retrieved commits. Repository identity words ("hono", "honojs") and
+ * question boilerplate ("name") do not count, so "What is the CEO name of
+ * Hono?" refuses instead of presenting an unrelated commit as the answer.
+ */
+function hasGlobalEvidence(question: string, facts: Facts, retrieved: Retrieved): boolean {
+  if (intentsOf(question).size > 0) return true
+  const identity = new Set(tokens(`${facts.repo.owner} ${facts.repo.name}`))
+  const words = tokens(question).filter((word) => !identity.has(word) && !GLOBAL_META[word])
+  if (words.length === 0) return true
+  const haystack = new Set(
+    tokens(
+      retrieved.commits
+        .map((commit) =>
+          `${commit.subject} ${commit.body} ${commit.author.name} ${commit.files.map((file) => file.path).join(' ')}`,
+        )
+        .join('\n'),
+    ),
+  )
+  return words.some((word) => haystack.has(word))
+}
+
+function refusal(answer: string, reason: string, searched: number): ChatResponse {
+  return { answer, citations: [], insufficient: true, reason, mode: 'insufficient', searched }
 }
 
 function commitPack(commit: CommitFact): string {
@@ -91,23 +177,107 @@ function scopedScope(module: ModuleInfo, commits: CommitFact[]): FactScope {
   return { shas: commits.map((commit) => commit.sha), filesBySha }
 }
 
-function heuristicCommit(commit: CommitFact): ChatResponse {
-  const names = commit.files.slice(0, 5).map((file) => file.path)
-  const rest = commit.files.length - names.length
-  const text =
-    `The language model is unavailable, so this is read directly from git. ` +
-    `Commit ${commit.sha.slice(0, 7)} changes ${commit.stats.files} file(s) with +${commit.stats.additions} −${commit.stats.deletions}: ` +
-    `${names.join(', ')}${rest > 0 ? `, plus ${rest} more` : ''}.`
+function commitIdentityAnswer(commit: CommitFact): ChatResponse {
   return {
-    answer: text,
-    citations: commit.files.length === 0 ? [] : [{ sha: commit.sha, files: commit.files.map((file) => file.path) }],
+    answer:
+      `Commit ${commit.sha.slice(0, 7)} was authored by ${commit.author.name} <${commit.author.email}> ` +
+      `on ${commit.date}. Its message is "${commit.subject}".`,
+    citations: [{ sha: commit.sha, files: commit.files.slice(0, 20).map((file) => file.path) }],
     insufficient: false,
     mode: 'heuristic',
     searched: 1,
   }
 }
 
-function heuristicModule(commit: CommitFact | undefined, module: ModuleInfo, graph: ModuleGraph, searched: number): ChatResponse {
+function heuristicCommit(commit: CommitFact, question: string): ChatResponse {
+  const intent = intentsOf(question)
+  const names = commit.files.slice(0, 5).map((file) => file.path)
+  const rest = commit.files.length - names.length
+  const changes =
+    `It changes ${commit.stats.files} file(s) with +${commit.stats.additions} −${commit.stats.deletions}: ` +
+    `${names.join(', ')}${rest > 0 ? `, plus ${rest} more` : ''}.`
+  const citation = commit.files.length === 0 ? [] : [{ sha: commit.sha, files: commit.files.map((file) => file.path) }]
+
+  if (intent.has('reason')) {
+    if (!statedReason(commit)) {
+      return refusal(
+        `No commit message states why ${commit.sha.slice(0, 7)} was made; it only records what changed. ${changes}`,
+        'no_stated_reason',
+        1,
+      )
+    }
+    return {
+      answer:
+        `The language model is unavailable, so this is read directly from git. ` +
+        `Commit ${commit.sha.slice(0, 7)} states its reason: "${`${commit.subject}. ${commit.body}`.trim().slice(0, 240)}".`,
+      citations: citation,
+      insufficient: false,
+      mode: 'heuristic',
+      searched: 1,
+    }
+  }
+
+  const text =
+    `The language model is unavailable, so this is read directly from git. ` +
+    `Commit ${commit.sha.slice(0, 7)} was authored by ${commit.author.name} <${commit.author.email}> on ${commit.date}. ` +
+    (commit.subject ? `Its message is "${commit.subject}". ` : '') +
+    changes
+  return { answer: text, citations: citation, insufficient: false, mode: 'heuristic', searched: 1 }
+}
+
+function moduleCitations(commits: CommitFact[], module: ModuleInfo, limit = 3): ChatResponse['citations'] {
+  return commits.slice(0, limit).map((commit) => ({
+    sha: commit.sha,
+    files: commit.files.map((file) => file.path).filter((path) => module.files.includes(path)),
+  }))
+}
+
+function heuristicModule(
+  commits: CommitFact[],
+  module: ModuleInfo,
+  graph: ModuleGraph,
+  searched: number,
+  question: string,
+): ChatResponse {
+  const intent = intentsOf(question)
+
+  if (intent.has('reason')) {
+    const explained = commits.find(statedReason)
+    if (!explained) {
+      return refusal(`No commit message states why ${module.id} changed; the messages only record what changed.`, 'no_stated_reason', searched)
+    }
+    return {
+      answer:
+        `The language model is unavailable, so this is read directly from git. ` +
+        `Commit ${explained.sha.slice(0, 7)} states a reason: "${`${explained.subject}. ${explained.body}`.trim().slice(0, 240)}".`,
+      citations: moduleCitations([explained], module),
+      insufficient: false,
+      mode: 'heuristic',
+      searched,
+    }
+  }
+
+  if (intent.has('author') && commits.length > 0) {
+    const counts = new Map<string, number>()
+    for (const commit of commits) counts.set(commit.author.name, (counts.get(commit.author.name) ?? 0) + 1)
+    const authors = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([name, count]) => `${name} (${count})`)
+      .join(', ')
+    const latest = commits[0]!
+    return {
+      answer:
+        `The language model is unavailable, so this is read directly from git. ` +
+        `Module ${module.id} was changed by ${authors}. Most recently by ${latest.author.name} on ${latest.date.slice(0, 10)} ` +
+        `in ${latest.sha.slice(0, 7)} ("${latest.subject}").`,
+      citations: moduleCitations(commits, module),
+      insufficient: false,
+      mode: 'heuristic',
+      searched,
+    }
+  }
+
   const depends = graph.edges.filter((edge) => edge.from === module.id).map((edge) => edge.to)
   const usedBy = graph.edges.filter((edge) => edge.to === module.id).map((edge) => edge.from)
   const text =
@@ -115,16 +285,7 @@ function heuristicModule(commit: CommitFact | undefined, module: ModuleInfo, gra
     `Module ${module.id} contains ${module.files.length} file(s) under ${module.path}. ` +
     (depends.length > 0 ? `It depends on ${depends.join(', ')}. ` : 'It has no internal dependencies. ') +
     (usedBy.length > 0 ? `It is used by ${usedBy.join(', ')}.` : 'Nothing in the repository imports it.')
-  const citations =
-    commit === undefined
-      ? []
-      : [
-          {
-            sha: commit.sha,
-            files: commit.files.map((file) => file.path).filter((path) => module.files.includes(path)),
-          },
-        ]
-  return { answer: text, citations, insufficient: false, mode: 'heuristic', searched }
+  return { answer: text, citations: moduleCitations(commits, module), insufficient: false, mode: 'heuristic', searched }
 }
 
 function rangeStats(range: ResolvedRange): { authors: string; files: string; merges: number } {
@@ -176,12 +337,17 @@ function rangeScope(range: ResolvedRange): FactScope {
   }
 }
 
-function heuristicRange(range: ResolvedRange): ChatResponse {
+function heuristicRange(range: ResolvedRange, question: string): ChatResponse {
   const stats = rangeStats(range)
+  if (intentsOf(question).has('reason') && !range.commits.some(statedReason)) {
+    return refusal('No commit message in this range states why the work was done; the messages only record what changed.', 'no_stated_reason', range.commits.length)
+  }
+  const explained = range.commits.find(statedReason)
   const text =
     `The language model is unavailable, so this is read directly from git. ` +
     `Range ${range.from.slice(0, 7)}..${range.to.slice(0, 7)} contains ${range.commits.length} commit(s) from ${stats.authors || 'no authors'} ` +
-    `and ${stats.merges} merge(s). Most-touched files: ${stats.files || 'none'}.`
+    `and ${stats.merges} merge(s). Most-touched files: ${stats.files || 'none'}.` +
+    (explained ? ` A stated reason appears in ${explained.sha.slice(0, 7)}: "${`${explained.subject}. ${explained.body}`.trim().slice(0, 240)}".` : '')
   const citations = range.commits
     .filter((commit) => commit.files.length > 0)
     .slice(0, 6)
@@ -227,17 +393,86 @@ function retrievedPack(retrieved: Retrieved, facts: Facts): string {
   return [...header, rows.join('\n\n')].join('\n')
 }
 
+interface AuthorStat {
+  name: string
+  count: number
+  latest: CommitFact
+}
+
+function authorStats(facts: Facts): AuthorStat[] {
+  const stats = new Map<string, AuthorStat>()
+  for (const commit of facts.commits) {
+    const current = stats.get(commit.author.name)
+    if (current) {
+      current.count += 1
+      if (commit.date > current.latest.date) current.latest = commit
+    } else {
+      stats.set(commit.author.name, { name: commit.author.name, count: 1, latest: commit })
+    }
+  }
+  return [...stats.values()].sort((a, b) => b.count - a.count)
+}
+
 function topAuthors(facts: Facts): string {
-  const counts = new Map<string, number>()
-  for (const commit of facts.commits) counts.set(commit.author.name, (counts.get(commit.author.name) ?? 0) + 1)
-  return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
+  return authorStats(facts)
     .slice(0, 5)
-    .map(([name, count]) => `${name} (${count})`)
+    .map((author) => `${author.name} (${author.count})`)
     .join(', ')
 }
 
-function heuristicGlobal(retrieved: Retrieved, facts: Facts, searched: number): ChatResponse {
+const REPO_AUTHOR_QUESTION = /\b(repo|repository|project|codebase|contributors?|team|everyone)\b/i
+const AUTHOR_META: Record<string, true> = {
+  ...GLOBAL_META,
+  author: true, authors: true, authored: true, contributors: true, contributor: true,
+  contribute: true, contributed: true, team: true, everyone: true, all: true,
+}
+
+/**
+ * "Who authored this repository?" has no commit subject to search, so it must
+ * be answered from commit metadata. Questions naming a concrete subject
+ * ("who authored step 7?") keep going through normal evidence retrieval.
+ */
+export function authorOverviewAnswer(question: string, facts: Facts): ChatResponse | undefined {
+  if (!intentsOf(question).has('author')) return undefined
+  const normalized = normalizeQuestion(question)
+  const words = tokens(normalized).filter((word) => !AUTHOR_META[word])
+  if (words.length > 0 && !REPO_AUTHOR_QUESTION.test(normalized)) return undefined
+
+  const stats = authorStats(facts)
+  if (stats.length === 0) return undefined
+  const listed = stats.slice(0, 5).map((author) => `${author.name} (${author.count})`).join(', ')
+  const specific = /\b(this|that|the)\s+(commit|change)\b/i.test(normalized)
+  return {
+    answer:
+      `Across ${facts.commits.length} commits, the authors are ${listed}. ` +
+      (specific ? 'For one specific commit, select it in the graph or include its SHA in the question.' : ''),
+    citations: stats.slice(0, 3).map((author) => ({
+      sha: author.latest.sha,
+      files: author.latest.files.map((file) => file.path),
+    })),
+    insufficient: false,
+    mode: 'heuristic',
+    searched: facts.commits.length,
+  }
+}
+
+function heuristicGlobal(retrieved: Retrieved, facts: Facts, searched: number, question: string): ChatResponse {
+  if (intentsOf(question).has('reason')) {
+    const explained = retrieved.commits.find(statedReason)
+    if (!explained) {
+      return refusal('No commit message in the retrieved evidence states why the work was done; the messages only record what changed.', 'no_stated_reason', searched)
+    }
+    return {
+      answer:
+        `The language model is unavailable, so this is read directly from git. ` +
+        `Commit ${explained.sha.slice(0, 7)} states a reason: "${`${explained.subject}. ${explained.body}`.trim().slice(0, 240)}".`,
+      citations: [{ sha: explained.sha, files: explained.files.map((file) => file.path) }],
+      insufficient: false,
+      mode: 'heuristic',
+      searched,
+    }
+  }
+
   if (retrieved.via === 'overview') {
     const commits = retrieved.commits.slice(0, 3)
     return {
@@ -266,14 +501,28 @@ function heuristicGlobal(retrieved: Retrieved, facts: Facts, searched: number): 
     }
   }
 
-  const named = retrieved.commits.slice(0, 3).map((commit) => `${commit.sha.slice(0, 7)} ${commit.subject}`)
+  const top = retrieved.commits[0]
+  if (top) {
+    const files = top.files.slice(0, 5).map((file) => file.path)
+    const rest = top.files.length - files.length
+    return {
+      answer:
+        `The language model is unavailable, so this is read directly from git history. ` +
+        `The best match is commit ${top.sha.slice(0, 7)} ("${top.subject}") by ${top.author.name} on ${top.date.slice(0, 10)}; ` +
+        `it changes ${top.stats.files} file(s): ${files.join(', ')}${rest > 0 ? `, plus ${rest} more` : ''}.`,
+      citations: retrieved.commits.slice(0, 3).map((commit) => ({ sha: commit.sha, files: commit.files.map((file) => file.path) })),
+      insufficient: false,
+      mode: 'heuristic',
+      searched,
+    }
+  }
+
   return {
-    answer:
-      `The language model is unavailable, so this is ranked from git history. ` +
-      `The closest matches are: ${named.join('; ')}.`,
-    citations: retrieved.commits.slice(0, 3).map((commit) => ({ sha: commit.sha, files: [] })),
-    insufficient: false,
-    mode: 'heuristic',
+    answer: 'The language model is unavailable and no commit matched the question.',
+    citations: [],
+    insufficient: true,
+    reason: 'no_repository_evidence',
+    mode: 'insufficient',
     searched,
   }
 }
@@ -298,7 +547,9 @@ function buildPrompt(scopeLabel: string, pack: string, question: string): string
   ].join('\n')
 }
 
-async function aiAnswer(prompt: string, factScope: FactScope, question: string): Promise<AiAnswer | null> {
+type AiOutcome = { kind: 'answer'; value: AiAnswer } | { kind: 'refused'; value: AiAnswer } | { kind: 'failed' }
+
+async function aiAnswer(prompt: string, factScope: FactScope, question: string): Promise<AiOutcome> {
   try {
     const { value } = await cachedJson(prompt, async () => {
       const raw = await generateJson<unknown>(
@@ -308,15 +559,15 @@ async function aiAnswer(prompt: string, factScope: FactScope, question: string):
         ] satisfies ChatMessage[],
         { temperature: 0.2 },
       )
-      const checked = verifyAnswer(raw, factScope, question)
-      if (checked.insufficient || checked.citations.length === 0 || checked.answer.trim() === '') {
-        throw new UnverifiedAnswer(checked.reason ?? 'no verified answer')
-      }
-      return checked
+      return verifyAnswer(raw, factScope, question)
     })
-    return value
+    if (value.insufficient && value.explicitRefusal) return { kind: 'refused', value }
+    if (value.insufficient || value.citations.length === 0 || value.answer.trim() === '') {
+      return { kind: 'failed' }
+    }
+    return { kind: 'answer', value }
   } catch {
-    return null
+    return { kind: 'failed' }
   }
 }
 
@@ -347,21 +598,28 @@ export async function answerScoped(input: {
   let fallback: () => ChatResponse
 
   if (scope.kind === 'commit' && commit) {
+    const intents = intentsOf(question)
+    if (intents.has('author') && !intents.has('reason') && !intents.has('files') && !intents.has('stats') && !intents.has('summary')) {
+      return commitIdentityAnswer(commit)
+    }
+  }
+
+  if (scope.kind === 'commit' && commit) {
     pack = commitPack(commit)
     factScope = { shas: [commit.sha], filesBySha: { [commit.sha]: commit.files.map((file) => file.path) } }
     searched = 1
-    fallback = () => heuristicCommit(commit)
+    fallback = () => heuristicCommit(commit, question)
   } else if (scope.kind === 'module' && module && graph) {
     const commits = moduleCommits(facts, module)
     pack = modulePack(module, graph, commits)
     factScope = scopedScope(module, commits)
     searched = commits.length
-    fallback = () => heuristicModule(commits[0], module, graph, searched)
+    fallback = () => heuristicModule(commits, module, graph, searched, question)
   } else if (scope.kind === 'range' && range) {
     pack = rangePack(range)
     factScope = rangeScope(range)
     searched = range.commits.length
-    fallback = () => heuristicRange(range)
+    fallback = () => heuristicRange(range, question)
   } else if (scope.kind === 'global' && retrieved && retrieved.commits.length > 0) {
     pack = retrievedPack(retrieved, facts)
     factScope = {
@@ -369,7 +627,7 @@ export async function answerScoped(input: {
       filesBySha: Object.fromEntries(retrieved.commits.map((candidate) => [candidate.sha, candidate.files.map((file) => file.path)])),
     }
     searched = input.searched ?? retrieved.commits.length
-    fallback = () => heuristicGlobal(retrieved, facts, searched)
+    fallback = () => heuristicGlobal(retrieved, facts, searched, question)
   } else {
     return {
       answer: 'No commit in this repository matches the question, so nothing was sent to the model.',
@@ -381,33 +639,51 @@ export async function answerScoped(input: {
     }
   }
 
-  const words = tokens(question)
-  if (words.length > 0) {
-    const haystack = pack.toLowerCase()
-    if (!words.some((word) => haystack.includes(word))) {
-      return {
-        answer: 'The selected scope has no evidence for that question. Nothing was sent to the model.',
-        citations: [],
-        insufficient: true,
-        reason: 'no_scoped_evidence',
-        mode: 'insufficient',
-        searched,
-      }
+  if (scope.kind === 'global' && retrieved && !hasGlobalEvidence(question, facts, retrieved)) {
+    return {
+      answer: 'No commit in the retrieved evidence matches that question, so nothing was sent to the model.',
+      citations: [],
+      insufficient: true,
+      reason: 'no_repository_evidence',
+      mode: 'insufficient',
+      searched,
+    }
+  }
+
+  if (!hasEvidenceFor(question, pack)) {
+    return {
+      answer: 'The selected scope has no evidence for that question. Nothing was sent to the model.',
+      citations: [],
+      insufficient: true,
+      reason: 'no_scoped_evidence',
+      mode: 'insufficient',
+      searched,
     }
   }
 
   if (llmConfig().apiKey === '') return fallback()
 
-  const checked = await aiAnswer(buildPrompt(scopeLabel, pack, question), factScope, question)
-  if (!checked) return fallback()
-
-  return {
-    answer: checked.answer,
-    citations: checked.citations,
-    insufficient: false,
-    mode: 'ai',
-    searched,
+  const outcome = await aiAnswer(buildPrompt(scopeLabel, pack, question), factScope, question)
+  if (outcome.kind === 'answer') {
+    return {
+      answer: outcome.value.answer,
+      citations: outcome.value.citations,
+      insufficient: false,
+      mode: 'ai',
+      searched,
+    }
   }
+  if (outcome.kind === 'refused') {
+    return {
+      answer: outcome.value.answer.trim() || 'The supplied evidence does not answer that question.',
+      citations: outcome.value.citations,
+      insufficient: true,
+      reason: outcome.value.reason ?? 'insufficient_evidence',
+      mode: 'ai',
+      searched,
+    }
+  }
+  return fallback()
 }
 
 export { MAX_QUESTION }

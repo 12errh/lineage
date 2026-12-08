@@ -3,10 +3,9 @@ import { useApp } from "../store";
 import type { Part } from "../lib/chat";
 import { cn } from "../utils/cn";
 
-export function CiteChip({ type, v, verified = true, label }: { type: "sha" | "file" | "module"; v: string; verified?: boolean; label?: string }) {
+export function useCiteNav() {
   const { selectCommit, setView, selectModule, sha, bySha, commits } = useApp();
-  const Icon = type === "sha" ? GitCommitHorizontal : type === "file" ? FileText : Boxes;
-  const go = () => {
+  return (type: "sha" | "file" | "module", v: string) => {
     if (type === "sha") selectCommit(v);
     else if (type === "module") { setView("modules"); selectModule(v); }
     else {
@@ -15,6 +14,13 @@ export function CiteChip({ type, v, verified = true, label }: { type: "sha" | "f
       if (target) selectCommit(target.sha, v);
     }
   };
+}
+
+export function CiteChip({ type, v, verified = true, label }: { type: "sha" | "file" | "module"; v: string; verified?: boolean; label?: string }) {
+  const { sha, bySha } = useApp();
+  const open = useCiteNav();
+  const Icon = type === "sha" ? GitCommitHorizontal : type === "file" ? FileText : Boxes;
+  const go = () => open(type, v);
   const text = label ?? (type === "file" ? v.split("/").slice(-2).join("/") : type === "sha" ? v.slice(0, 7) : v);
   return (
     <button

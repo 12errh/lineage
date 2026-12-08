@@ -245,6 +245,43 @@ describe('POST /api/repos/:id/chat, scoped', () => {
     expect(body.citations[0]?.sha).toBe(headSha)
   })
 
+  it('answers an author question from git facts when no model is configured', async () => {
+    const { status, body } = await ask({ question: 'Who authored it and when?', scope: { kind: 'commit', sha: headSha } })
+    expect(status).toBe(200)
+    expect(body.insufficient).toBe(false)
+    expect(body.mode).toBe('heuristic')
+    expect(body.answer).toContain('Raswar Test')
+    expect(body.answer).toMatch(/authored by .+ on /)
+    expect(body.citations[0]?.sha).toBe(headSha)
+  })
+
+  it('answers a misspelled author question directly from the commit', async () => {
+    const { status, body } = await ask({ question: 'Who auther this commit?', scope: { kind: 'commit', sha: headSha } })
+    expect(status).toBe(200)
+    expect(body.insufficient).toBe(false)
+    expect(body.mode).toBe('heuristic')
+    expect(body.answer).toContain('Raswar Test')
+    expect(body.answer).toContain(headSha.slice(0, 7))
+    expect(body.citations[0]?.sha).toBe(headSha)
+  })
+
+  it('refuses a why question when the commit message states no reason', async () => {
+    const { status, body } = await ask({ question: 'Why was this change made?', scope: { kind: 'commit', sha: headSha } })
+    expect(status).toBe(200)
+    expect(body.insufficient).toBe(true)
+    expect(body.reason).toBe('no_stated_reason')
+    expect(body.mode).toBe('insufficient')
+  })
+
+  it('answers who changed a module from the commit authors', async () => {
+    const { status, body } = await ask({ question: 'Who changed this module?', scope: { kind: 'module', id: moduleId } })
+    expect(status).toBe(200)
+    expect(body.insufficient).toBe(false)
+    expect(body.mode).toBe('heuristic')
+    expect(body.answer).toContain('Raswar Test')
+    expect(body.citations.length).toBeGreaterThan(0)
+  })
+
   it('rejects an empty question and an unknown scope target', async () => {
     const empty = await ask({ question: '  ', scope: { kind: 'commit', sha: headSha } })
     expect(empty.status).toBe(400)

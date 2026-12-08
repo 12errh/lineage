@@ -9,6 +9,8 @@ export interface AiAnswer {
   confidence: 'high' | 'low'
   insufficient: boolean
   reason?: string
+  /** The model itself said the evidence is insufficient, rather than the verifier. */
+  explicitRefusal?: boolean
 }
 
 export interface FactScope {
@@ -96,6 +98,7 @@ export function verifyAnswer(raw: unknown, facts: FactScope, question: string): 
     citations,
     confidence,
     insufficient,
+    ...(raw.insufficient === true ? { explicitRefusal: true } : {}),
     ...(reason ? { reason } : {}),
   }
 }

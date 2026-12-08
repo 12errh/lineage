@@ -22,7 +22,7 @@
   <a href="https://react.dev"><img src="https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB" alt="React 19"></a>
   <a href="https://fastify.dev"><img src="https://img.shields.io/badge/Fastify-5-000000?logo=fastify&logoColor=white" alt="Fastify 5"></a>
   <a href="https://github.com/12errh/lineage"><img src="https://img.shields.io/badge/GitHub-12errh%2Flineage-181717?logo=github&logoColor=white" alt="GitHub repository"></a>
-  <a href="#tests"><img src="https://img.shields.io/badge/tests-133%20passing-2ea44f" alt="133 tests passing"></a>
+  <a href="#tests"><img src="https://img.shields.io/badge/tests-151%20passing-2ea44f" alt="151 tests passing"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT licence"></a>
 </p>
 
@@ -144,7 +144,7 @@ Every AI answer passes a citation verifier before it reaches the UI. A citation 
 
 ## Limits, disclosed in the UI
 
-- Repositories up to **50 MB**; larger clones are rejected with a clear error. Histories of any size are parsed, and the graph renders at most the **newest 1500 commits** with a visible note.
+- Repositories up to **50 MB**; larger clones are rejected with a clear error. Set `MAX_REPO_MB=500` to raise the cap for local exploration (the judged default stays 50). Histories of any size are parsed, and the graph renders at most the **newest 1500 commits** with a visible note.
 - Clone and processing budget: **180 seconds**.
 - Import analysis covers JavaScript/TypeScript, Python and Java. Other files degrade to folder structure with a visible "unsupported" note.
 - The module map describes the **default branch** only.

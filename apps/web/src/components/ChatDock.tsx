@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Boxes, Check, GitCommitHorizontal, GitCompare, Globe2, Loader2, MessageCircle, ShieldQuestion, Sparkles, X } from "lucide-react";
+import { ArrowUp, Boxes, Check, Copy, GitCommitHorizontal, GitCompare, Globe2, Loader2, MessageCircle, ShieldQuestion, Sparkles, X } from "lucide-react";
 import { useApp } from "../store";
 import { ask, SUGGESTIONS, type ChatAnswer, type Scope } from "../lib/chat";
-import { Parts, countUnits, sliceParts } from "./Cites";
+import { Parts, countUnits, sliceParts, useCiteNav } from "./Cites";
+import AICitations, { type CitationSource } from "./AICitations";
 import { IconButton, Kbd, SPRING, SPRING_FAST, Tag, useStream } from "./ui";
 import { cn } from "../utils/cn";
 
@@ -11,14 +12,57 @@ interface Msg { id: number; role: "user" | "ai"; text?: string; a?: ChatAnswer; 
 
 function AiMessage({ a, onTick }: { a: ChatAnswer; onTick: () => void }) {
   const { llm } = useApp();
-  const total = useMemo(() => countUnits(a.parts), [a]);
+  const open = useCiteNav();
+  const total = useMemo(() => countUnits(a.kind === "answer" ? [a.text] : a.parts), [a]);
   const [phase, setPhase] = useState(0);
   const modelCalled = a.usedModel;
   useEffect(() => { const t = [setTimeout(() => setPhase(1), 450), setTimeout(() => setPhase(2), 900)]; return () => t.forEach(clearTimeout); }, []);
   const stream = useStream(total, "a", { start: modelCalled ? 1000 : 700, per: 28 });
   useEffect(onTick, [stream.n, phase]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shown = sliceParts(a.parts, stream.n).parts;
+  const shown = sliceParts(a.kind === "answer" ? [a.text] : a.parts, stream.n).parts;
+  const cited = useMemo(() => {
+    if (a.kind !== "answer" || a.citations.length === 0) return null;
+    const sources: CitationSource[] = [];
+    const ids: string[] = [];
+    const add = (source: CitationSource) => {
+      if (ids.includes(source.id)) return;
+      ids.push(source.id);
+      sources.push(source);
+    };
+    for (const citation of a.citations.slice(0, 4)) {
+      add({
+        id: `sha:${citation.sha}`,
+        title: `Commit ${citation.sha.slice(0, 7)}`,
+        site: citation.sha.slice(0, 7),
+        snippet: citation.files.length > 0 ? citation.files.slice(0, 3).join(" · ") : "Verified against the repository",
+        type: "sha",
+        value: citation.sha,
+      });
+      for (const file of citation.files.slice(0, 2)) {
+        add({
+          id: `file:${file}`,
+          title: file.split("/").pop() ?? file,
+          site: file.split("/").slice(-2).join("/"),
+          snippet: file,
+          type: "file",
+          value: file,
+        });
+      }
+    }
+    // The body renders as markdown; the citation chip row is its own part.
+    return { parts: [{ text: a.text }, { text: "", cite: ids }], sources };
+  }, [a]);
   const ai = llm.status === "reachable";
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(a.text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1400);
+    } catch {
+      /* Clipboard can be unavailable outside a secure context. */
+    }
+  };
 
   return (
     <div className="max-w-[92%]">
@@ -32,14 +76,22 @@ function AiMessage({ a, onTick }: { a: ChatAnswer; onTick: () => void }) {
           <div className="mb-1 flex items-center gap-1.5 text-[12.5px] font-semibold"><ShieldQuestion size={14} className="text-ink-3" />Not enough evidence</div>
           <p className="text-[13.5px] leading-[20px] text-ink-2"><Parts parts={shown} />{!stream.done && <span className="caret" />}</p>
         </div>
+      ) : stream.done && cited ? (
+        <AICitations parts={cited.parts} sources={cited.sources} onOpenSource={(source) => open(source.type, source.value)} />
       ) : (
         <p className="text-[14px] leading-[22px]"><Parts parts={shown} />{!stream.done && <span className="caret" />}</p>
       )}
       {stream.done && (
         <motion.div initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} transition={SPRING} className="mt-2 flex flex-wrap items-center gap-1.5 text-[12px] text-ink-3">
-          <Tag tone={a.kind === "insufficient" ? "neutral" : "ok"}>{a.kind === "insufficient" ? "No model call" : <><Check size={10} strokeWidth={3} />Citations verified</>}</Tag>
+          <Tag tone={a.kind === "insufficient" ? "neutral" : "ok"}>{a.kind === "insufficient" ? "No answer in evidence" : <><Check size={10} strokeWidth={3} />Citations verified</>}</Tag>
           <span>Searched {a.searched.toLocaleString()} · {a.method}</span>
           {a.kind === "answer" && <Tag tone={ai && a.usedModel ? "brand" : "neutral"}>{ai && a.usedModel ? <><Sparkles size={10} />AI</> : "Heuristic"}</Tag>}
+          {a.kind === "answer" && (
+            <button type="button" onClick={copy} aria-label={copied ? "Copied answer" : "Copy answer"}
+              className="press ml-auto flex h-6 items-center gap-1 rounded-full border-[0.5px] border-line-strong bg-surface px-2 text-[11.5px] text-ink-3 hover:text-ink">
+              {copied ? <Check size={11} /> : <Copy size={11} />}{copied ? "Copied" : "Copy"}
+            </button>
+          )}
         </motion.div>
       )}
     </div>
@@ -114,7 +166,11 @@ export default function ChatDock() {
   const send = async (q = val) => {
     const t = q.trim();
     if (!t || !repo || thinking) return;
-    const s = scope;
+    const namesRepo = /\b(repo|repository|project|codebase)\b/i.test(t);
+    const deicticCommit =
+      /\b(this|that|the)\s+(commit|change)\b/i.test(t) ||
+      (!namesRepo && /\bwho\s+(authored|author\w*|wrote|made|committed)\s+(it|this|that)\b/i.test(t));
+    const s: Scope = scope.kind === "global" && sha && deicticCommit ? { kind: "commit", sha } : scope;
     setMsgs((m) => [...m, { id: ++id.current, role: "user", text: t }]);
     setVal("");
     setThinking(true);

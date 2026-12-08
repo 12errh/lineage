@@ -148,7 +148,7 @@ for sha in order (newest first):
   if lanes[lane] resolved and has no unvisited children → free lane
 ```
 
-Tested as a table: linear, fork, diamond merge, crisscross, orphan branch, single commit. The API ships server-computed lanes; the UI re-runs the same pure algorithm over the filtered window so zoom/pan geometry never depends on fetch rounding.
+Tested as a table: linear, fork, diamond merge, crisscross, orphan branch, single commit. The API ships server-computed lanes from `core/lanes.ts`, the only layout authority; the UI maps those row lanes to SVG edges for the filtered window, so topology is never re-derived in the browser.
 
 ### 3. Module graph
 
@@ -217,7 +217,7 @@ range:   if commits ≤ 40 → one pass over digests
 
 Prompt contract: describe *what changed*; state *why* only if the commit message says why; name files; no speculation; if the patch is truncated, say which files were not analysed.
 
-The route emits progress events, then a single final. A missing key, provider failure, or unverifiable answer falls back to a deterministic explanation built from the commit facts (mode `heuristic`), so every commit still answers with real files and ± counts. Only verified answers reach the disk cache.
+The route emits progress events, then a single final. A missing key or provider failure falls back to a deterministic explanation built from the commit facts (mode `heuristic`), so every commit still answers with real files and ± counts. An answer the verifier cannot ground is dropped and falls back the same way; an explicit model refusal is returned as `insufficient` with the model's explanation rather than replaced by closest matches. Verifier output is cached by prompt hash, so a refusal is only reused for identical evidence.
 
 ## Caching and performance
 
@@ -247,5 +247,6 @@ The route emits progress events, then a single final. A missing key, provider fa
 | LLM down / no key | Deterministic explanation, labelled `heuristic`; chat answers "AI is unavailable" plus the deterministic facts it *can* state |
 | Evaluation supplies different LLM access | Enter base URL, model and key in Settings (memory only); nothing else changes. No key ⇒ heuristic paths |
 | LLM returns prose, not JSON | One repair retry ("return JSON only"), then heuristic fallback |
+| LLM declines for lack of evidence | Answer shown as `insufficient` with the model's explanation; never replaced by nearest commits |
 | Malformed facts.json | Discard, re-extract from clone |
 | Repository has no dependency structure | Empty map with an explanation, not an error |

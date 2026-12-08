@@ -11,6 +11,7 @@ export interface LlmConfig {
 export interface Config {
   port: number
   cacheDir: string
+  maxRepoBytes: number
   llm: LlmConfig
 }
 
@@ -48,9 +49,11 @@ export function llmKeySource(): 'env' | 'settings' | 'none' {
  */
 export function config(): Config {
   const cacheDir = process.env.CACHE_DIR?.trim()
+  const repoMb = Number(process.env.MAX_REPO_MB ?? 50)
   return {
     port: Number(process.env.PORT ?? 8787),
     cacheDir: cacheDir ? resolve(cacheDir) : join(homedir(), '.cache', 'raswar'),
+    maxRepoBytes: (Number.isFinite(repoMb) && repoMb > 0 ? repoMb : 50) * 1024 * 1024,
     llm: {
       baseUrl: (process.env.LLM_BASE_URL?.trim() || 'https://api.groq.com/openai/v1').replace(/\/+$/, ''),
       apiKey: process.env.LLM_API_KEY?.trim() ?? '',

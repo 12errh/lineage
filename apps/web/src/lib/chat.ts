@@ -3,9 +3,16 @@ import type { ChatResponse, ChatScope } from '@raswar/shared'
 export type Cite = { cite: string; type: 'sha' | 'file' | 'module' }
 export type Part = string | Cite
 export type Scope = { kind: 'global' } | { kind: 'commit'; sha: string } | { kind: 'module'; id: string } | { kind: 'range'; from: string; to: string }
+export interface ChatCitation {
+  sha: string
+  files: string[]
+}
+
 export interface ChatAnswer {
   kind: 'answer' | 'insufficient'
+  text: string
   parts: Part[]
+  citations: ChatCitation[]
   searched: number
   method: string
   usedModel: boolean
@@ -22,7 +29,7 @@ export const SUGGESTIONS: Record<Scope['kind'], string[]> = {
 const METHOD: Record<ChatResponse['mode'], string> = {
   ai: 'model + verified citations',
   heuristic: 'heuristic from git facts',
-  insufficient: 'evidence checked, no model call',
+  insufficient: 'no answer in the evidence',
 }
 
 function label(scope: Scope): string {
@@ -53,9 +60,12 @@ export async function ask(question: string, scope: Scope, repoId: string): Promi
     })
     if (!response.ok) {
       const body = (await response.json().catch(() => null)) as { error?: { message?: string } } | null
+      const text = body?.error?.message ?? 'The chat request failed. Retry in a moment.'
       return {
         kind: 'insufficient',
-        parts: [body?.error?.message ?? 'The chat request failed. Retry in a moment.'],
+        text,
+        parts: [text],
+        citations: [],
         searched: 0,
         method: 'request failed',
         usedModel: false,
@@ -65,16 +75,21 @@ export async function ask(question: string, scope: Scope, repoId: string): Promi
     const body = (await response.json()) as ChatResponse
     return {
       kind: body.insufficient ? 'insufficient' : 'answer',
+      text: body.answer,
       parts: toParts(body),
+      citations: body.citations,
       searched: body.searched,
       method: METHOD[body.mode],
       usedModel: body.mode === 'ai',
       scopeLabel: label(scope),
     }
   } catch {
+    const text = 'The server is unreachable. Check that the API is running.'
     return {
       kind: 'insufficient',
-      parts: ['The server is unreachable. Check that the API is running.'],
+      text,
+      parts: [text],
+      citations: [],
       searched: 0,
       method: 'request failed',
       usedModel: false,

@@ -15,7 +15,7 @@ theme names, never raw hex values.
 | Landing + intake | **wired** to `POST /api/repos`, SSE phases and the repo snapshot |
 | History graph | **wired** to `GET /api/repos/:id/commits`; real SHAs, parents, lanes, refs, authors, per-commit ± stats |
 | Inspector (commit) | **wired**: identity, date, parents, real stats; file list comes from the first-parent diff and each patch is fetched lazily (400-line cap); Explain calls the streaming endpoint and renders verified citation chips, with a deterministic fallback when the model is unavailable |
-| Search + branch/author/date/path filters | **wired**: the filter bar drives `GET /commits` (220 ms debounce on text); lanes are recomputed for the filtered set; the ⌘K palette queries `/api/search` |
+| Search + branch/author/date/path filters | **wired**: the filter bar drives `GET /commits` (220 ms debounce on text); the server recomputes lanes for the filtered set and the UI maps them; the ⌘K palette queries `/api/search` |
 | Modules | **wired** to `GET /api/repos/:id/modules`; module nodes, edges, evidence counts, externals and unsupported languages are real; inspector panel shows kind/LOC/files and real deps; canvas has drag-pan, wheel/button zoom (35–250%), fit and reset |
 | Settings (nav gear) | **wired**: a centered modal owns all model configuration — base URL, model, and key; “from /models” lists the provider’s live models; Save applies `PUT /api/settings/llm` and reports reachability without a restart; key stays memory-only |
 | Insights | **wired** to `GET /api/repos/:id/insights`: hotspots are real churn with the newest touching commit, co-change pairs carry confidence, the learning path is layered entry-first; hotspot rows open History at that commit/file and path rows open the module |

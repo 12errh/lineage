@@ -10,61 +10,38 @@ export interface LaneEdge {
   kind: "straight" | "converge" | "diverge";
   lane: number; // colour lane
 }
+export interface GraphCommit {
+  sha: string;
+  parents: string[];
+  /** Lane assigned by the server's authoritative layout. */
+  lane: number;
+}
+
 export interface LaneLayout {
   rows: { sha: string; lane: number }[];
   edges: LaneEdge[];
   laneCount: number;
 }
 
-/** commits: newest-first. Parents that aren't in the set (filtered out) are ignored. */
-export function layoutLanes(commits: Commit[]): LaneLayout {
+/**
+ * Geometry only: the server owns lane assignment (Git's topology is computed
+ * once, in core/lanes.ts). This turns row lanes into drawable edges and drops
+ * parents hidden by a filter.
+ */
+export function deriveEdges(commits: GraphCommit[]): LaneLayout {
   const rowOf = new Map(commits.map((c, i) => [c.sha, i]));
-  const active: (string | null)[] = []; // lane -> sha it is waiting for
-  const laneOf = new Map<string, number>();
-  const rows: LaneLayout["rows"] = [];
-
-  commits.forEach((c) => {
-    let lane = active.indexOf(c.sha);
-    if (lane === -1) {
-      lane = active.indexOf(null);
-      if (lane === -1) lane = active.length;
-    }
-    // any other lanes waiting on this commit converge here and free up
-    active.forEach((s, i) => { if (s === c.sha && i !== lane) active[i] = null; });
-    active[lane] = null;
-    laneOf.set(c.sha, lane);
-    rows.push({ sha: c.sha, lane });
-
-    const ps = c.parents.filter((p) => rowOf.has(p));
-    ps.forEach((p, i) => {
-      const existing = active.indexOf(p);
-      if (existing !== -1) {
-        // Another branch already waits for this parent. Keep the trunk stable:
-        // the parent moves to the lower lane and the higher lane is released.
-        if (i === 0 && existing > lane) { active[lane] = p; active[existing] = null; }
-        return;
-      }
-      if (i === 0) active[lane] = p;
-      else {
-        let l = active.indexOf(null);
-        if (l === -1) l = active.length;
-        active[l] = p;
-      }
-    });
-  });
-
   const edges: LaneEdge[] = [];
   commits.forEach((c, row) => {
-    const fromLane = laneOf.get(c.sha)!;
     c.parents.forEach((p, i) => {
-      if (!rowOf.has(p)) return;
-      const toLane = laneOf.get(p)!;
-      const kind: LaneEdge["kind"] = fromLane === toLane ? "straight" : i > 0 ? "diverge" : "converge";
-      edges.push({ fromRow: row, toRow: rowOf.get(p)!, fromLane, toLane, kind, lane: kind === "diverge" ? toLane : fromLane });
+      const toRow = rowOf.get(p);
+      if (toRow === undefined) return;
+      const toLane = commits[toRow]!.lane;
+      const kind: LaneEdge["kind"] = c.lane === toLane ? "straight" : i > 0 ? "diverge" : "converge";
+      edges.push({ fromRow: row, toRow, fromLane: c.lane, toLane, kind, lane: kind === "diverge" ? toLane : c.lane });
     });
   });
-  const laneCount = Math.max(1, ...rows.map((r) => r.lane + 1));
-  return { rows, edges, laneCount };
+  const laneCount = Math.max(1, ...commits.map((c) => c.lane + 1));
+  return { rows: commits.map((c) => ({ sha: c.sha, lane: c.lane })), edges, laneCount };
 }
 
 export const LANE_COLORS = ["#00818f", "#1656c6", "#c616bd", "#d6a600", "#0cb667", "#e03a4b", "#6daafb"];

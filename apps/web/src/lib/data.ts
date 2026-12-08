@@ -11,6 +11,8 @@ export interface FileChange {
 export interface Commit {
   sha: string;
   parents: string[];
+  /** Lane from the server's authoritative commit-graph layout. */
+  lane: number;
   branch: string;
   author: string;
   daysAgo: number;

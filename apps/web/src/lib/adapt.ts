@@ -53,6 +53,7 @@ export function adaptCommits(response: CommitsResponse, now = Date.now(), { merg
     return {
       sha: row.sha,
       parents: row.parents,
+      lane: row.lane,
       branch: branchOf.get(row.sha) ?? response.defaultBranch,
       author: key,
       daysAgo: Math.max(0, Math.floor((now - Date.parse(row.date)) / 86_400_000)),

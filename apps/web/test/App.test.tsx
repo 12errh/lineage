@@ -167,7 +167,7 @@ function stubFetch(): void {
     if (url === '/api/repos/repo-1/chat' && init?.method === 'POST') {
       expect(JSON.parse(String(init.body))).toEqual({ question: 'When was the merge added?', scope: { kind: 'global' } })
       return jsonResponse({
-        answer: 'The merge first appears in commit bbbbbbb and joins feat/x.',
+        answer: 'The merge **first appears** in commit `bbbbbbb` and joins feat/x.\n\n- It touches `src/core.ts`\n- See [the change](https://example.com/change)',
         citations: [{ sha: HEAD, files: ['src/core.ts'] }],
         insufficient: false,
         mode: 'ai',
@@ -278,6 +278,17 @@ describe('repository intake', () => {
     const dialog = screen.getByRole('dialog', { name: 'Chat' })
     await waitFor(() => expect(dialog.textContent).toContain('first appears in commit bbbbbbb'), { timeout: 4000 })
     await waitFor(() => expect(dialog.textContent).toContain('Searched 2'), { timeout: 4000 })
+    expect(await screen.findByRole('button', { name: '2 sources' })).toBeTruthy()
+
+    expect(dialog.querySelector('strong')?.textContent).toBe('first appears')
+    expect(dialog.querySelector('code')?.textContent).toBe('bbbbbbb')
+    expect(screen.getByRole('link', { name: 'the change' }).getAttribute('href')).toBe('https://example.com/change')
+
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy answer' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('first appears')))
+    expect(await screen.findByRole('button', { name: 'Copied answer' })).toBeTruthy()
   })
 
   it('filters commits through the API and selects a palette search hit', async () => {

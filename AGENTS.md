@@ -112,7 +112,7 @@ Rules that keep this honest:
 
 ## Current state
 
-Slices 0–12 are green (`npm run verify`). The Lineage design prototype is installed
+Slices 0–13 are green (`npm run verify`). The Lineage design prototype is installed
 under `apps/web`; intake, graph, inspector, filters, palette, modules, insights,
-range summaries, settings and scoped chat read the real API. Global chat (slice 13)
-and the polish slice remain. See `docs/PLAN.md`.
+range summaries, settings, scoped chat and global chat read the real API. The polish
+slice remains. See `docs/PLAN.md`.

@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { GitMerge, SearchX } from "lucide-react";
 import { useApp } from "../store";
 import { AUTHORS, fmtAgo, stats, type Commit } from "../lib/data";
-import { edgePath, laneColor, layoutLanes } from "../lib/lanes";
+import { deriveEdges, edgePath, laneColor } from "../lib/lanes";
 import { Avatar, Button, Skeleton, Tag } from "./ui";
 import { cn } from "../utils/cn";
 
@@ -13,7 +13,7 @@ const PAD = 22;
 
 function Graph({ commits, selected, animate }: { commits: Commit[]; selected: string; animate: boolean }) {
   const reduce = useReducedMotion();
-  const L = useMemo(() => layoutLanes(commits), [commits]);
+  const L = useMemo(() => deriveEdges(commits), [commits]);
   const w = PAD * 2 + (L.laneCount - 1) * LANE;
   const o = { rowH: ROW, laneW: LANE, x0: PAD, y0: ROW / 2 };
   const selRow = commits.findIndex((c) => c.sha === selected);
@@ -46,7 +46,7 @@ const GraphM = memo(Graph);
 export function CommitList({ commits, loading, firstPaint }: { commits: Commit[]; loading: boolean; firstPaint: boolean }) {
   const { sha, selectCommit, resetFilters, avatars } = useApp();
   const listRef = useRef<HTMLDivElement>(null);
-  const L = useMemo(() => layoutLanes(commits), [commits]);
+  const L = useMemo(() => deriveEdges(commits), [commits]);
   const w = PAD * 2 + (L.laneCount - 1) * LANE;
   const tips = useMemo(() => {
     const m = new Map<string, string>();
