@@ -105,7 +105,7 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 | GET | `/api/repos/:id/commits/:sha` | detail + file list |
 | GET | `/api/repos/:id/commits/:sha/diff` | `?path=` → patch (max 400 lines, `truncated: true`) |
 | GET | `/api/repos/:id/modules` | graph + externals |
-| GET | `/api/repos/:id/modules/:moduleId` | module + blast radius + purpose |
+| POST | `/api/repos/:id/modules/purpose` | `{moduleId}` → purpose prose + citations; structural fallback without AI |
 | GET | `/api/repos/:id/insights` | hotspots, co-change pairs, deterministic learning path |
 | GET | `/api/repos/:id/avatars` | git author name/email → GitHub avatar URL; best-effort, cached, initials fallback |
 | GET | `/api/repos/:id/search` | `?q=&limit=` → ranked commits (subject > author > paths); limit ≤ 50 |
