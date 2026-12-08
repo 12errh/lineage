@@ -17,9 +17,14 @@ const rise = (i: number) => ({
 });
 
 export default function Landing() {
-  const { enterWorkspace, llm, runtime } = useApp();
+  const { enterWorkspace } = useApp();
   const intake = useIntake();
   const open = () => { if (intake.repo) enterWorkspace(intake.repo); };
+  const revealIntake = () => {
+    const behavior = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ? "auto" : "smooth";
+    window.setTimeout(() => document.getElementById("intake-panel")?.scrollIntoView({ behavior, block: "center" }), 120);
+  };
+  const analyze = (u?: string) => { intake.submit(u); revealIntake(); };
 
   return (
     <div className="hero-bg grain relative min-h-screen overflow-x-clip text-white">
@@ -34,7 +39,7 @@ export default function Landing() {
 
       <nav className="relative z-10 mx-auto flex h-16 max-w-[1200px] items-center justify-between px-6">
         <div className="flex items-center gap-2.5"><Logo size={18} /><span className="text-[16px] font-semibold tracking-[-0.02em]">Lineage</span></div>
-        <button onClick={() => { intake.setUrl(SAMPLES[0].url); intake.submit(SAMPLES[0].url); }} className="press gborder inline-flex h-9 items-center gap-1.5 rounded-full bg-white/10 px-4 text-[13px] text-white hover:bg-white/15">
+        <button onClick={() => { intake.setUrl(SAMPLES[0].url); analyze(SAMPLES[0].url); }} className="press gborder inline-flex h-9 items-center gap-1.5 rounded-full bg-white/10 px-4 text-[13px] text-white hover:bg-white/15">
           Try the demo repo <ArrowUpRight size={13} />
         </button>
       </nav>
@@ -42,17 +47,14 @@ export default function Landing() {
       <header
         className="relative z-10 mx-auto min-h-[calc(100svh-64px)] max-w-[1200px] px-6 pt-16 pb-20 text-center sm:pt-24"
       >
-        <motion.div {...rise(0)} className="gborder mx-auto mb-7 inline-flex h-7 items-center gap-2 rounded-full bg-white/[0.06] pr-3 pl-1 text-[12.5px] text-white/70">
-          <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-sand-900">New</span>Range summaries and blast radius
-        </motion.div>
-        <motion.h1 {...rise(1)} className="mx-auto max-w-[900px] text-[44px] leading-[1.02] font-medium tracking-[-0.045em] sm:text-[72px]">
+        <motion.h1 {...rise(0)} className="mx-auto max-w-[900px] text-[44px] leading-[1.02] font-medium tracking-[-0.045em] sm:text-[72px]">
           Read a repository's history <span className="text-white/45">like a story.</span>
         </motion.h1>
-        <motion.p {...rise(2)} className="mx-auto mt-6 max-w-[560px] text-[17px] leading-[26px] text-white/60">
+        <motion.p {...rise(1)} className="mx-auto mt-6 max-w-[560px] text-[17px] leading-[26px] text-white/60">
           Paste a GitHub URL. Get a real commit graph, an import-derived module map, and answers that cite the commits and files they came from.
         </motion.p>
 
-        <motion.form {...rise(3)} onSubmit={(e) => { e.preventDefault(); intake.submit(); }} className="relative mx-auto mt-9 w-full max-w-[640px]">
+        <motion.form {...rise(2)} onSubmit={(e) => { e.preventDefault(); analyze(); }} className="relative mx-auto mt-9 w-full max-w-[640px]">
           <div className="gborder gborder-thick group flex h-[60px] items-center gap-2 rounded-full bg-white/[0.07] pr-2 pl-5 backdrop-blur-xl transition-colors focus-within:bg-white/[0.1]">
             <Search size={17} className="shrink-0 text-white/40" />
             <input value={intake.url} onChange={(e) => intake.setUrl(e.target.value)} aria-label="Repository URL" placeholder="https://github.com/owner/repo" spellCheck={false}
@@ -63,10 +65,10 @@ export default function Landing() {
           </div>
         </motion.form>
 
-        <motion.div {...rise(4)} className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[12.5px] text-white/45">
+        <motion.div {...rise(3)} className="mt-4 flex flex-wrap items-center justify-center gap-2 text-[12.5px] text-white/45">
           <span>Try</span>
           {SAMPLES.map((s, i) => (
-            <button key={s.label} onClick={() => { intake.setUrl(s.url); intake.submit(s.url); }}
+            <button key={s.label} onClick={() => { intake.setUrl(s.url); analyze(s.url); }}
               className={cn("press h-6 rounded-full border-[0.5px] px-2.5 hover:bg-white/10 hover:text-white", i === 0 ? "border-white/25 text-white/80" : "border-white/10 text-white/50")}>
               {s.label}
             </button>
@@ -75,10 +77,6 @@ export default function Landing() {
 
         <IntakePanel intake={intake} onOpen={open} />
 
-        <motion.div {...rise(5)} className="mt-6 inline-flex items-center gap-2 font-mono text-[11.5px] text-white/35">
-          <span className="relative flex size-1.5"><span className="absolute inset-0 rounded-full bg-[#7fd99a]" style={{ animation: "pulse-ring 2s ease-out infinite" }} /><span className="size-1.5 rounded-full bg-[#7fd99a]" /></span>
-          git {runtime.git || "—"} ✓ · {llm.status === "reachable" ? `${llm.provider} · ${llm.model} · ready` : llm.status === "checking" ? "checking LLM…" : "LLM not configured · heuristic mode"}
-        </motion.div>
       </header>
 
       <LandingFeatures />
