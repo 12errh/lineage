@@ -3,333 +3,625 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lineage — submission deck</title>
+<title>Lineage — RASathon 1.0</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --sand-50: oklch(98.7% 0.003 106);
-    --sand-100: oklch(93.7% 0.004 106);
-    --sand-200: oklch(89.5% 0.004 106);
-    --sand-300: oklch(82.8% 0.004 106);
-    --sand-600: oklch(56% 0.004 106);
-    --sand-700: oklch(42.4% 0.003 106);
-    --sand-900: oklch(17% 0.001 106);
-    --bg: var(--sand-50);
-    --surface: #fff;
-    --line: var(--sand-200);
-    --ink: var(--sand-900);
-    --ink-2: var(--sand-700);
-    --ink-3: var(--sand-600);
-    --brand: #00818f;
-    --brand-soft: #edf9fa;
-    --ok: #108145;
-    --sans: "Host Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-    --mono: "SFMono-Regular", ui-monospace, "Cascadia Mono", Menlo, monospace;
+    --bg: #1b1b1a;
+    --surface: #262625;
+    --surface-2: #2d2d2c;
+    --line: rgba(255,255,255,.09);
+    --line-strong: rgba(255,255,255,.17);
+    --ink: #f5f5f1;
+    --ink-2: #d4d4cf;
+    --ink-3: #b3b3ae;
+    --ink-4: #8d8d88;
+    --brand: #7fd0d9;
+    --brand-soft: rgba(12,165,182,.14);
+    --brand-line: rgba(127,208,217,.28);
+    --ok: #7fd99a;
+    --warn: #e8c27a;
+    --font: "Host Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --card: 12px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html { scroll-snap-type: y mandatory; scroll-behavior: smooth; }
-  body { background: #d8d4ca; color: var(--ink); font-family: var(--sans); }
+  html { background: var(--bg); scroll-behavior: smooth; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font-family: var(--font);
+    font-feature-settings: "ss02" on, "ss03" on, "liga" off, "calt" off;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  }
   .slide {
-    width: 100vw; height: 100vh; scroll-snap-align: start; position: relative;
-    display: flex; flex-direction: column; justify-content: center;
-    padding: clamp(28px, 6vw, 88px); overflow: hidden;
-    background: var(--bg); border-bottom: 1px solid var(--line);
+    width: 100vw; height: 100vh; position: relative; overflow: hidden;
+    display: flex; flex-direction: column;
+    padding: 26px 60px 22px;
+    background: var(--bg);
+    border-bottom: .5px solid var(--line);
   }
-  .slide.dark { background: #121311; color: #f4f3ee; }
-  .slide.dark .kicker, .slide.dark .muted { color: #9b9d94; }
-  .slide.dark .panel { background: #1b1d1a; border-color: #30322d; }
-  .slide.dark .rule { background: #30322d; }
-  .kicker { font: 600 11px/1.2 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--brand); }
-  .slide.dark .kicker { color: #6ee7d3; }
-  h1 { font-size: clamp(46px, 7.2vw, 118px); line-height: .96; letter-spacing: -.05em; font-weight: 600; }
-  h1 em { font-family: Georgia, "Times New Roman", serif; font-weight: 400; letter-spacing: -.04em; }
-  h2 { font-size: clamp(32px, 4.2vw, 62px); line-height: 1.02; letter-spacing: -.04em; font-weight: 600; }
-  h3 { font-size: clamp(18px, 1.7vw, 25px); line-height: 1.2; letter-spacing: -.02em; }
-  p { font-size: clamp(15px, 1.35vw, 21px); line-height: 1.5; color: var(--ink-2); }
-  .muted { color: var(--ink-3); }
-  .lede { font-size: clamp(18px, 1.9vw, 30px); line-height: 1.35; max-width: 28ch; letter-spacing: -.02em; }
-  .top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: clamp(24px, 4vh, 54px); }
-  .top .num { font: 500 12px var(--mono); color: var(--ink-3); }
-  .slide.dark .top .num { color: #9b9d94; }
-  .rule { height: 1px; background: var(--line); margin: clamp(20px, 3vh, 34px) 0; }
-  .cols { display: grid; grid-template-columns: 1.05fr .95fr; gap: clamp(24px, 5vw, 80px); align-items: center; min-height: 0; }
-  .cols.thirds { grid-template-columns: repeat(3, 1fr); align-items: start; }
-  .stack { display: flex; flex-direction: column; gap: clamp(14px, 2.2vh, 26px); }
-  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: clamp(16px, 2vw, 28px); }
-  .big-number { font: 500 clamp(40px, 6vw, 92px)/.9 var(--mono); letter-spacing: -.06em; color: var(--brand); }
-  .mini { font: 500 11px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
-  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand); display: inline-block; margin-right: 8px; }
-  .tag { display: inline-flex; align-items: center; gap: 6px; font: 500 11px var(--mono); padding: 5px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink-2); }
-  .slide.dark .tag { border-color: #30322d; color: #d8d9d2; }
-  .shot { width: 100%; border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 24px 60px -30px rgba(0,0,0,.45); display: block; }
-  .shot.dark-shot { border-color: #30322d; }
-  .caption { margin-top: 10px; font: 500 11px/1.5 var(--mono); color: var(--ink-3); }
-  .slide.dark .caption { color: #9b9d94; }
-  .cover { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
-  .cover .bottom { display: flex; justify-content: space-between; align-items: end; gap: 24px; }
-  .logo { display: flex; align-items: center; gap: 10px; font: 600 15px var(--sans); letter-spacing: -.02em; }
-  .logo svg { width: 24px; height: 24px; color: #6ee7d3; }
-  .quote { font-family: Georgia, "Times New Roman", serif; font-size: clamp(24px, 2.6vw, 40px); line-height: 1.22; letter-spacing: -.025em; color: #f4f3ee; }
-  .cite { font: 500 11px var(--mono); color: #6ee7d3; margin-top: 12px; }
-  .proof { width: 100%; border-collapse: collapse; font-size: clamp(12px, 1.05vw, 15px); }
-  .proof th, .proof td { text-align: left; border-bottom: 1px solid var(--line); padding: 10px 8px; }
-  .proof th { font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
-  .slide.dark .proof th, .slide.dark .proof td { border-color: #30322d; }
-  .proof td.mono { font-family: var(--mono); font-size: .92em; }
-  .flow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font: 500 12px var(--mono); }
-  .flow span { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface); }
-  .flow b { color: var(--brand); font-weight: 600; }
-  .bullets { display: grid; gap: 14px; }
-  .bullets div { display: grid; grid-template-columns: 22px 1fr; gap: 10px; font-size: clamp(13px, 1.15vw, 16px); line-height: 1.45; color: var(--ink-2); }
-  .bullets strong { color: var(--ink); font-weight: 600; }
-  .kbd { font: 500 11px var(--mono); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 2px 6px; background: var(--surface); }
-  .foot { position: absolute; left: clamp(28px, 6vw, 88px); right: clamp(28px, 6vw, 88px); bottom: 22px; display: flex; justify-content: space-between; font: 500 10px var(--mono); color: var(--ink-3); }
-  .slide.dark .foot { color: #777a72; }
-  .url { font: 500 clamp(13px, 1.25vw, 18px) var(--mono); color: var(--brand); }
-  @media (max-width: 820px) {
-    h1 { font-size: 44px; }
-    .cols, .cols.thirds { grid-template-columns: 1fr; }
-    .shot { max-height: 40vh; object-fit: cover; object-position: top; }
-    .slide { height: auto; min-height: 100vh; justify-content: flex-start; padding-top: 44px; }
+  /* app-like masthead */
+  .masthead {
+    display: flex; align-items: center; justify-content: space-between;
+    height: 28px; padding-bottom: 10px; border-bottom: .5px solid var(--line);
+    font-size: 10.5px; font-weight: 500; letter-spacing: .085em;
+    text-transform: uppercase; color: var(--ink-4); flex: 0 0 auto;
   }
+  .brand { display: flex; align-items: center; gap: 9px; color: var(--ink); letter-spacing: -.01em; text-transform: none; font-size: 12px; font-weight: 600; }
+  .brand img { width: 15px; height: 16px; display: block; }
+  .masthead .meta { display: flex; align-items: center; gap: 12px; }
+  .masthead .dot { width: 3px; height: 3px; border-radius: 50%; background: var(--line-strong); }
+  .content {
+    flex: 1; min-height: 0; display: flex; flex-direction: column;
+    justify-content: center; padding: 26px 0 18px;
+  }
+  .footer {
+    flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+    padding-top: 9px; border-top: .5px solid var(--line);
+    color: var(--ink-4); font-size: 10px; letter-spacing: .02em;
+  }
+  .footer .num { font-family: var(--mono); font-size: 9.5px; letter-spacing: .04em; }
+  .eyebrow {
+    display: flex; align-items: center; gap: 8px;
+    color: var(--brand); font-size: 10px; font-weight: 600;
+    letter-spacing: .13em; text-transform: uppercase; margin-bottom: 13px;
+  }
+  .eyebrow::before { content: ""; width: 14px; height: 1px; background: var(--brand); opacity: .8; }
+  h1, h2 { font-family: var(--font); font-weight: 600; letter-spacing: -.045em; }
+  h1 { font-size: 64px; line-height: 1.015; max-width: 12ch; }
+  h2 { font-size: 44px; line-height: 1.04; letter-spacing: -.04em; }
+  .lead { font-size: 15px; line-height: 1.55; color: var(--ink-3); max-width: 50ch; font-weight: 400; }
+  .body { font-size: 13px; line-height: 1.55; color: var(--ink-3); font-weight: 400; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px; width: fit-content;
+    height: 24px; padding: 0 10px; border-radius: 999px;
+    border: .5px solid var(--brand-line); background: var(--brand-soft);
+    color: var(--brand); font-size: 10px; font-weight: 600; letter-spacing: .04em;
+  }
+  .pill i { width: 4px; height: 4px; border-radius: 50%; background: var(--brand); }
+  .card { background: var(--surface); border: .5px solid var(--line); border-radius: var(--card); }
+  .mono { font-family: var(--mono); font-feature-settings: normal; }
+  .muted { color: var(--ink-4); }
+  .brand-text { color: var(--brand); }
+  .frame {
+    background: var(--surface); border: .5px solid var(--line-strong);
+    border-radius: var(--card); padding: 5px; overflow: hidden;
+    box-shadow: 0 16px 40px -24px rgba(0,0,0,.65);
+  }
+  .frame-bar {
+    display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px;
+    color: var(--ink-4); font-family: var(--mono); font-size: 8.5px;
+  }
+  .dots { display: flex; gap: 3px; }
+  .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--line-strong); }
+  .frame img { display: block; width: 100%; border-radius: 7px; object-fit: cover; object-position: top center; }
+  .caption {
+    display: flex; justify-content: space-between; gap: 14px;
+    color: var(--ink-4); font-size: 9.5px; line-height: 1.4; margin-top: 8px;
+    font-family: var(--mono); letter-spacing: .01em;
+  }
+  .caption b { color: var(--ink-2); font-weight: 500; }
+  .stat-row { display: flex; gap: 30px; }
+  .stat strong { display: block; font-size: 22px; font-weight: 600; letter-spacing: -.04em; color: var(--ink); line-height: 1; }
+  .stat span { display: block; margin-top: 5px; font-size: 9.5px; color: var(--ink-4); }
+  .rule { height: .5px; background: var(--line); }
+  .split { display: grid; gap: 46px; align-items: center; }
+  .split-copy { display: flex; flex-direction: column; justify-content: center; }
+  .list { display: flex; flex-direction: column; }
+  .list-row { display: flex; gap: 13px; padding: 12px 0; border-top: .5px solid var(--line); }
+  .list-row:last-child { border-bottom: .5px solid var(--line); }
+  .list-row .n { flex: 0 0 20px; font-family: var(--mono); font-size: 9px; color: var(--brand); padding-top: 2px; }
+  .list-row strong { display: block; font-size: 12.5px; font-weight: 600; color: var(--ink); margin-bottom: 3px; }
+  .list-row span { display: block; font-size: 11px; line-height: 1.45; color: var(--ink-4); max-width: 52ch; }
+  .check { display: flex; align-items: center; gap: 9px; padding: 9px 0; border-top: .5px solid var(--line); font-size: 11.5px; color: var(--ink-2); }
+  .check .tick { width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; background: rgba(127,217,154,.1); color: var(--ok); font-size: 9px; flex: 0 0 auto; }
+  .check .right { margin-left: auto; color: var(--ink-4); font-family: var(--mono); font-size: 8.5px; }
+  .terminal {
+    background: #141413; border: .5px solid var(--line); border-radius: 10px;
+    padding: 14px 16px; font-family: var(--mono); font-size: 9.5px; line-height: 1.7;
+    color: var(--ink-3); white-space: pre-wrap;
+  }
+  .terminal .prompt { color: var(--brand); }
+  .terminal .ok { color: var(--ok); }
+  .terminal .dim { color: var(--ink-4); }
+  .section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 30px; margin-bottom: 22px; }
+  .section-head .lead { max-width: 46ch; }
+  .nav {
+    position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
+    display: flex; flex-direction: column; align-items: center; gap: 4px; z-index: 4;
+  }
+  .nav a, .nav span.btn {
+    width: 28px; height: 28px; display: grid; place-items: center;
+    border: .5px solid var(--line); border-radius: 7px;
+    background: rgba(38,38,37,.72); color: var(--ink-3);
+    text-decoration: none; backdrop-filter: blur(8px);
+    transition: background .15s ease, color .15s ease, border-color .15s ease;
+  }
+  .nav a:hover { background: var(--surface-2); color: var(--ink); border-color: var(--line-strong); }
+  .nav .btn.off { opacity: .22; pointer-events: none; }
+  .nav .idx { font-family: var(--mono); font-size: 7.5px; color: var(--ink-4); padding: 2px 0; }
   @media print {
-    html { scroll-snap-type: none; }
-    body { background: white; }
-    .slide { width: 297mm; height: 167mm; page-break-after: always; border: 0; padding: 14mm 18mm; }
+    @page { size: 1440px 900px; margin: 0; }
+    html, body { width: 1440px; height: auto; }
+    .slide { width: 1440px; height: 900px; page-break-after: always; break-after: page; border: 0; }
     .slide:last-child { page-break-after: auto; }
-    .foot { left: 18mm; right: 18mm; bottom: 7mm; }
-    @page { size: 297mm 167mm; margin: 0; }
+    .nav { display: none; }
   }
 </style>
 </head>
 <body>
 
-<!-- 1 -->
-<section class="slide dark">
-  <div class="cover">
-    <div class="top">
-      <div class="logo">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M8 7.5 10.4 16M16 7.5 13.6 16M8.2 6h7.6"/></svg>
-        Lineage
+<!-- 01 -->
+<section class="slide" id="s1">
+  <div class="masthead">
+    <div class="brand"><img src="assets/lineage-mark.svg" alt=""><span>Lineage</span></div>
+    <div class="meta"><span>RASathon 1.0</span><span class="dot"></span><span>Git History Explorer</span></div>
+  </div>
+  <div class="content">
+    <div class="split" style="grid-template-columns:1.02fr .98fr;gap:52px">
+      <div class="split-copy">
+        <div class="pill"><i></i> Built for unfamiliar repositories</div>
+        <h1 style="margin-top:18px">Understand the repository before you change it.</h1>
+        <p class="lead" style="margin-top:18px">Paste a public GitHub URL. Lineage builds the real commit graph and import map, explains what each change did, and answers questions with citations you can open.</p>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:24px;flex-wrap:wrap">
+          <span class="pill" style="background:transparent;border-color:var(--line);color:var(--ink-3)">Clone</span>
+          <span class="muted" style="font-size:11px">→</span>
+          <span class="pill" style="background:transparent;border-color:var(--line);color:var(--ink-3)">Commit graph</span>
+          <span class="muted" style="font-size:11px">→</span>
+          <span class="pill" style="background:transparent;border-color:var(--line);color:var(--ink-3)">Module map</span>
+          <span class="muted" style="font-size:11px">→</span>
+          <span class="pill" style="background:transparent;border-color:var(--line);color:var(--ink-3)">Cited answers</span>
+        </div>
+        <div class="rule" style="margin:26px 0 18px"></div>
+        <div class="stat-row">
+          <div class="stat"><strong>128</strong><span>commits graphed</span></div>
+          <div class="stat"><strong>4</strong><span>modules mapped</span></div>
+          <div class="stat"><strong>154</strong><span>tests green</span></div>
+        </div>
       </div>
-      <div class="num">RASathon 1.0 · 2026</div>
-    </div>
-    <div>
-      <div class="kicker" style="margin-bottom:22px">Repository intelligence, with receipts</div>
-      <h1>Read a repository's<br>history like <em>a story.</em></h1>
-    </div>
-    <div class="bottom">
-      <p class="lede" style="color:#c9cbc3">Paste a GitHub URL. Get a real commit graph, an import-derived module map, and answers that cite the commits and files they came from.</p>
-      <div style="text-align:right">
-        <div class="tag">deterministic structure</div>
-        <div class="tag" style="margin-top:8px">runtime-configurable AI</div>
+      <div>
+        <div class="frame">
+          <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><span style="margin-left:6px">localhost:5173</span></div>
+          <img src="assets/landing.png" alt="Lineage landing page" style="height:462px">
+        </div>
+        <div class="caption"><span><b>Landing</b> / paste a URL, pick a sample, or enter a key</span><span>FIG. 01</span></div>
       </div>
     </div>
   </div>
-  <div class="foot"><span>LINEAGE</span><span>01 / 10</span></div>
+  <div class="footer"><span>Deterministic structure. Generated prose. Verified citations.</span><span class="num">01 / 10</span></div>
+  <nav class="nav" aria-label="Slide navigation">
+    <span class="btn off" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.2 6 3.7l3.5 3.5"/></svg></span>
+    <span class="idx">01</span>
+    <a href="#s2" aria-label="Next slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.8 6 8.3l3.5-3.5"/></svg></a>
+  </nav>
 </section>
 
-<!-- 2 -->
-<section class="slide">
-  <div class="top"><div class="kicker">The problem</div><div class="num">02 / 10</div></div>
-  <div class="cols">
-    <div class="stack">
-      <h2>A repo is a map.<br>It is not yet a story.</h2>
-      <p>GitHub tells you <em>what</em> changed. It does not tell a newcomer what the repository does, why a commit exists, or which module a change can break.</p>
-      <p class="muted">The first five minutes decide whether someone stays.</p>
+<!-- 02 -->
+<section class="slide" id="s2">
+  <div class="masthead">
+    <div class="brand"><img src="assets/lineage-mark.svg" alt=""><span>Lineage</span></div>
+    <div class="meta"><span>Problem</span><span class="dot"></span><span>Why a file tree is not enough</span></div>
+  </div>
+  <div class="content">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">The problem</div>
+        <h2>GitHub shows files.<br>It does not show the system.</h2>
+      </div>
+      <p class="lead" style="max-width:38ch;padding-bottom:3px">A repository is years of decisions. The code is visible; the reasoning, dependencies, and history behind it are not.</p>
     </div>
-    <div class="stack">
-      <div class="panel"><div class="big-number">01</div><h3 style="margin-top:8px">History without meaning</h3><p style="font-size:15px">Thousands of nodes, no answer to "where do I start?"</p></div>
-      <div class="panel"><div class="big-number">02</div><h3 style="margin-top:8px">Structure without evidence</h3><p style="font-size:15px">Folder trees hide imports, cycles and blast radius.</p></div>
-      <div class="panel"><div class="big-number">03</div><h3 style="margin-top:8px">AI without receipts</h3><p style="font-size:15px">A wrong citation is worse than a refusal.</p></div>
+    <div class="split" style="grid-template-columns:.9fr 1.1fr;gap:46px;align-items:stretch">
+      <div style="display:flex;flex-direction:column;justify-content:space-between;padding:18px 0 4px">
+        <p class="body" style="max-width:38ch">New contributors — and judges — have five minutes to answer questions that span the entire repository. GitHub is built for browsing one file at a time.</p>
+        <div class="card" style="padding:18px 18px 16px;margin-top:22px;background:linear-gradient(180deg,rgba(12,165,182,.08),rgba(12,165,182,0) 72%)">
+          <div class="eyebrow" style="margin-bottom:8px">What we need</div>
+          <p style="font-size:13px;line-height:1.55;color:var(--ink-2);font-weight:500">A view of the whole repository that stays tied to the repository: real topology, real imports, real citations.</p>
+        </div>
+        <div class="caption" style="margin-top:18px"><span>No analysis service. No hardcoded demo repo.</span><span>02</span></div>
+      </div>
+      <div class="list">
+        <div class="list-row"><div class="n">01</div><div><strong>History without structure</strong><span>A commit list hides branches and merges. The shape of the work — and where a change entered the mainline — is lost.</span></div></div>
+        <div class="list-row"><div class="n">02</div><div><strong>Dependencies without a map</strong><span>Imports are real edges between files. Nothing in GitHub draws them for this repository, so blast radius stays a guess.</span></div></div>
+        <div class="list-row"><div class="n">03</div><div><strong>Summaries without evidence</strong><span>A paragraph about a commit is easy to generate and hard to check. Without a commit and a path, it is just prose.</span></div></div>
+        <div class="list-row"><div class="n">04</div><div><strong>Search without explanation</strong><span>Finding a filename is not understanding it. The useful question is what changed, where it connects, and what it affects.</span></div></div>
+        <div class="list-row"><div class="n">05</div><div><strong>Five minutes, five questions</strong><span>Scoped, cross-repository, and unanswerable questions all arrive in the same evaluation window.</span></div></div>
+      </div>
     </div>
   </div>
-  <div class="foot"><span>PROBLEM</span><span>02 / 10</span></div>
+  <div class="footer"><span>The bottleneck is comprehension, not cloning.</span><span class="num">02 / 10</span></div>
+  <nav class="nav" aria-label="Slide navigation">
+    <a href="#s1" aria-label="Previous slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.2 6 3.7l3.5 3.5"/></svg></a>
+    <span class="idx">02</span>
+    <a href="#s3" aria-label="Next slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.8 6 8.3l3.5-3.5"/></svg></a>
+  </nav>
 </section>
 
-<!-- 3 -->
-<section class="slide">
-  <div class="top"><div class="kicker">The product</div><div class="num">03 / 10</div></div>
-  <div class="cols">
-    <div class="stack">
-      <h2>One URL.<br>Seven readings.</h2>
-      <div class="bullets">
-        <div><span class="dot"></span><span><strong>History</strong> — every commit, lane by parent SHA.</span></div>
-        <div><span class="dot"></span><span><strong>Explain</strong> — a commit in plain words, with files.</span></div>
-        <div><span class="dot"></span><span><strong>Modules</strong> — imports, evidence, blast radius.</span></div>
-        <div><span class="dot"></span><span><strong>Insights</strong> — churn, co-change, a learning path.</span></div>
-        <div><span class="dot"></span><span><strong>Ask</strong> — repo, commit, module or range scope.</span></div>
+<!-- 03 -->
+<section class="slide" id="s3">
+  <div class="masthead">
+    <div class="brand"><img src="assets/lineage-mark.svg" alt=""><span>Lineage</span></div>
+    <div class="meta"><span>Architecture</span><span class="dot"></span><span>Deterministic core, generated prose</span></div>
+  </div>
+  <div class="content">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Architecture</div>
+        <h2>Structure is computed.<br>Prose is generated.</h2>
       </div>
-      <div class="flow"><span>URL</span><b>→</b><span>clone</span><b>→</b><span>facts.json</span><b>→</b><span>graph · modules · index</span></div>
+      <p class="lead" style="max-width:40ch;padding-bottom:3px">The model writes explanations. It never decides the graph, the edges, or which sources are valid.</p>
     </div>
-    <div>
-      <img class="shot" src="assets/history.png" alt="Lineage history workspace">
-      <div class="caption">REAL CAPTURE · zen-proxy · 128 commits · 3 branches</div>
+    <div class="split" style="grid-template-columns:repeat(3,1fr);gap:14px;align-items:stretch">
+      <div class="card" style="padding:20px 20px 18px;display:flex;flex-direction:column">
+        <div class="mono" style="color:var(--brand);font-size:9px;letter-spacing:.08em">A / GIT FACTS</div>
+        <h3 style="font-size:17px;font-weight:600;letter-spacing:-.02em;margin:9px 0 8px">One full clone, one facts file</h3>
+        <p class="body" style="font-size:11.5px">Three `git log` passes build commits, parent edges, branch refs, and first-parent merge diffs. Cached as `facts.json` v2.</p>
+        <div class="rule" style="margin-top:auto;margin-bottom:12px"></div>
+        <div class="mono" style="font-size:9px;line-height:1.75;color:var(--ink-4)">topo order<br>parents + first-parent numstat<br>nested / non-ASCII paths</div>
+      </div>
+      <div class="card" style="padding:20px 20px 18px;display:flex;flex-direction:column">
+        <div class="mono" style="color:var(--brand);font-size:9px;letter-spacing:.08em">B / MODULE GRAPH</div>
+        <h3 style="font-size:17px;font-weight:600;letter-spacing:-.02em;margin:9px 0 8px">Imports are the only edges</h3>
+        <p class="body" style="font-size:11.5px">dependency-cruiser resolves JS/TS imports; Python and Java use static parsing. Every internal edge keeps a `file:line`.</p>
+        <div class="rule" style="margin-top:auto;margin-bottom:12px"></div>
+        <div class="mono" style="font-size:9px;line-height:1.75;color:var(--ink-4)">4 modules · 1 internal edge<br>aliases resolved · externals kept<br>unresolved imports visible</div>
+      </div>
+      <div class="card" style="padding:20px 20px 18px;display:flex;flex-direction:column;background:linear-gradient(160deg,rgba(12,165,182,.13),var(--surface) 62%)">
+        <div class="mono" style="color:var(--brand);font-size:9px;letter-spacing:.08em">C / EXPLANATIONS</div>
+        <h3 style="font-size:17px;font-weight:600;letter-spacing:-.02em;margin:9px 0 8px">A verifier sits after the model</h3>
+        <p class="body" style="font-size:11.5px">The model sees an evidence pack and returns prose plus citations. The server rejects any SHA or path that is not in the clone.</p>
+        <div class="rule" style="margin-top:auto;margin-bottom:12px"></div>
+        <div class="mono" style="font-size:9px;line-height:1.75;color:var(--ink-3)">commit exists &nbsp;✓<br>path tracked&nbsp;&nbsp;✓<br>≥ 1 citation&nbsp;&nbsp;&nbsp;✓</div>
+      </div>
+    </div>
+    <div class="terminal" style="margin-top:16px;padding:12px 16px;display:flex;justify-content:space-between;gap:20px;align-items:center;white-space:normal">
+      <div><span class="prompt">$</span> npm run verify &nbsp; <span class="ok">typecheck ✓</span> &nbsp; <span class="ok">24 test files ✓</span> &nbsp; <span class="ok">154 tests ✓</span></div>
+      <div class="dim" style="font-size:8.5px">Fastify 5 · React 19 · Node 22/24/26 · MIT</div>
     </div>
   </div>
-  <div class="foot"><span>PRODUCT</span><span>03 / 10</span></div>
+  <div class="footer"><span>The model is not allowed to invent topology or sources.</span><span class="num">03 / 10</span></div>
+  <nav class="nav" aria-label="Slide navigation">
+    <a href="#s2" aria-label="Previous slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.2 6 3.7l3.5 3.5"/></svg></a>
+    <span class="idx">03</span>
+    <a href="#s4" aria-label="Next slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.8 6 8.3l3.5-3.5"/></svg></a>
+  </nav>
 </section>
 
-<!-- 4 -->
-<section class="slide dark">
-  <div class="top"><div class="kicker">The invariant</div><div class="num">04 / 10</div></div>
-  <div class="cols">
-    <div class="stack">
-      <h2>Structure is computed.<br>AI only writes prose.</h2>
-      <p style="color:#c9cbc3">Lane assignment, module edges and blast radius come from Git and import statements. An LLM never produces, corrects or reorders them.</p>
-      <div class="rule"></div>
-      <div class="flow" style="color:#e8e8e1"><span style="background:#1b1d1a;border-color:#30322d">git log</span><b>→</b><span style="background:#1b1d1a;border-color:#30322d">layoutLanes</span><b>→</b><span style="background:#1b1d1a;border-color:#30322d">SVG</span></div>
-      <div class="flow" style="color:#e8e8e1"><span style="background:#1b1d1a;border-color:#30322d">imports</span><b>→</b><span style="background:#1b1d1a;border-color:#30322d">dependency-cruiser</span><b>→</b><span style="background:#1b1d1a;border-color:#30322d">module graph</span></div>
-    </div>
-    <div class="stack">
-      <div class="panel">
-        <div class="mini" style="color:#6ee7d3">CITATION GUARD</div>
-        <p style="font-family:var(--mono);font-size:13px;line-height:1.7;color:#d8d9d2;margin-top:12px">A claim survives only if its SHA is in the facts and its file is in that commit.</p>
-        <p style="font-family:var(--mono);font-size:13px;line-height:1.7;color:#9b9d94">No evidence → <span style="color:#6ee7d3">insufficient</span>, before the model is called.</p>
+<!-- 04 -->
+<section class="slide" id="s4">
+  <div class="masthead">
+    <div class="brand"><img src="assets/lineage-mark.svg" alt=""><span>Lineage</span></div>
+    <div class="meta"><span>History</span><span class="dot"></span><span>Commit graph</span></div>
+  </div>
+  <div class="content">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Commit graph</div>
+        <h2>Every branch<br>on one graph.</h2>
       </div>
-      <div class="panel">
-        <div class="mini" style="color:#6ee7d3">LANGUAGES</div>
-        <p style="font-size:16px;color:#d8d9d2;margin-top:8px">JS · TS · Python · Java</p>
-        <p style="font-size:14px;color:#9b9d94">Everything else degrades to folder structure — never a crash.</p>
+      <p class="lead" style="max-width:38ch;padding-bottom:3px">A deterministic lane layout keeps parallel branches readable, draws merges as merges, and turns any selected commit into a scope for the rest of the app.</p>
+    </div>
+    <div class="split" style="grid-template-columns:.72fr 1.28fr;gap:40px;align-items:center">
+      <div class="split-copy">
+        <div class="list">
+          <div class="list-row"><div class="n">01</div><div><strong>Real topology</strong><span>Parents, children, branches, and merges come from `git rev-list` and `git log`, not from a screenshot.</span></div></div>
+          <div class="list-row"><div class="n">02</div><div><strong>Merges stay visible</strong><span>The second parent gets an edge. A merge is never flattened into a duplicate commit.</span></div></div>
+          <div class="list-row"><div class="n">03</div><div><strong>Selection is a scope</strong><span>Open any node, then ask about that exact commit. The inspector and chat share the same selection.</span></div></div>
+        </div>
+        <div class="rule" style="margin:20px 0 16px"></div>
+        <div class="stat-row">
+          <div class="stat"><strong>128</strong><span>commits</span></div>
+          <div class="stat"><strong>3</strong><span>branches</span></div>
+          <div class="stat"><strong>2</strong><span>lanes</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="frame">
+          <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><span style="margin-left:6px">localhost:5173 / history</span></div>
+          <img src="assets/history.png" alt="Lineage commit graph with a merge selected" style="height:452px">
+        </div>
+        <div class="caption"><span><b>a96c00b</b> / merge pull request #29, selected</span><span>FIG. 04</span></div>
       </div>
     </div>
   </div>
-  <div class="foot"><span>DETERMINISM</span><span>04 / 10</span></div>
+  <div class="footer"><span>Lane layout is a pure function with its own tests.</span><span class="num">04 / 10</span></div>
+  <nav class="nav" aria-label="Slide navigation">
+    <a href="#s3" aria-label="Previous slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.2 6 3.7l3.5 3.5"/></svg></a>
+    <span class="idx">04</span>
+    <a href="#s5" aria-label="Next slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.8 6 8.3l3.5-3.5"/></svg></a>
+  </nav>
 </section>
 
-<!-- 5 -->
-<section class="slide">
-  <div class="top"><div class="kicker">History &amp; range</div><div class="num">05 / 10</div></div>
-  <div class="stack" style="gap:18px">
-    <div style="display:flex;justify-content:space-between;align-items:end;gap:24px">
-      <h2>Every change, in order.</h2>
-      <p style="max-width:32ch;font-size:16px" class="muted">Branches, authors, paths and search filter the <em>same</em> graph. Range summaries read the exact <span style="font-family:var(--mono)">A..B</span> set, not a guess.</p>
-    </div>
-    <img class="shot" src="assets/range.png" alt="Lineage range summary" style="max-height:58vh;object-fit:cover;object-position:top">
-    <div class="caption">REAL CAPTURE · 127 commits read in 7 passes · every theme and file verified server-side</div>
+<!-- 05 -->
+<section class="slide" id="s5">
+  <div class="masthead">
+    <div class="brand"><img src="assets/lineage-mark.svg" alt=""><span>Lineage</span></div>
+    <div class="meta"><span>Explainability</span><span class="dot"></span><span>Grounded answers</span></div>
   </div>
-  <div class="foot"><span>HISTORY</span><span>05 / 10</span></div>
+  <div class="content">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Explainability</div>
+        <h2>Answers you<br>can check.</h2>
+      </div>
+      <p class="lead" style="max-width:40ch;padding-bottom:3px">Every sentence is paired with a commit and, when relevant, a file or module. The verifier runs before the UI renders anything.</p>
+    </div>
+    <div class="split" style="grid-template-columns:1.05fr .95fr;gap:18px;align-items:stretch">
+      <div class="card" style="padding:20px 20px 16px;display:flex;flex-direction:column">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">
+          <div style="width:22px;height:22px;border-radius:6px;background:var(--brand-soft);display:grid;place-items:center"><img src="assets/lineage-mark.svg" alt="" style="width:9px;height:10px"></div>
+          <span style="font-size:11px;font-weight:600;color:var(--ink-2)">Lineage</span>
+          <span class="mono" style="margin-left:auto;font-size:8.5px;color:var(--ink-4)">scope: commit a96c00b</span>
+        </div>
+        <p style="font-size:18px;line-height:1.45;letter-spacing:-.015em;color:var(--ink);font-weight:400">“The merge adds a fix for the free-tier restriction that returned a 429 for tool names containing <span class="mono" style="font-size:14px;background:var(--surface-2);padding:1px 4px;border-radius:4px">terminal</span> by aliasing those names. It updates <span class="mono" style="font-size:14px">zen-proxy.mjs</span> and adds tests.”</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:16px">
+          <span class="pill" style="height:22px;font-size:9px">a96c00b</span>
+          <span class="pill" style="height:22px;font-size:9px;background:transparent;border-color:var(--line);color:var(--ink-3)">zen-proxy.mjs</span>
+          <span class="pill" style="height:22px;font-size:9px;background:transparent;border-color:var(--line);color:var(--ink-3)">test/zen-proxy.test.mjs</span>
+        </div>
+      </div>
+      <div class="card" style="padding:20px 20px 16px;background:var(--surface-2)">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <span style="font-size:11px;font-weight:600;color:var(--ink-2)">Citation verifier</span>
+          <span class="pill" style="height:21px;font-size:9px;border-color:rgba(127,217,154,.24);background:rgba(127,217,154,.08);color:var(--ok)"><i style="background:var(--ok)"></i> passed</span>
+        </div>
+        <div class="check"><span class="tick">✓</span><span>SHA exists in this clone</span><span class="right">a96c00b</span></div>
+        <div class="check"><span class="tick">✓</span><span>Path is tracked at that commit</span><span class="right">3 / 3</span></div>
+        <div class="check"><span class="tick">✓</span><span>At least one citation on every answer</span><span class="right">3 sources</span></div>
+        <div class="check" style="border-bottom:.5px solid var(--line)"><span class="tick">✓</span><span>No unsupported sentence reaches the UI</span><span class="right">render</span></div>
+        <div class="mono" style="font-size:8.5px;line-height:1.7;color:var(--ink-4);padding-top:10px">evidence: subject + changed files + ≤ 6 hunks<br>merge diff: against first parent only</div>
+      </div>
+    </div>
+    <div class="split" style="grid-template-columns:1fr 1fr;gap:22px;margin-top:18px">
+      <p class="body" style="font-size:11px"><span style="color:var(--ink-2);font-weight:600">What the model saw:</span> the commit subject and body, the changed file list, and at most six evidence hunks from the actual patch. The merge's second parent is excluded from the diff.</p>
+      <p class="body" style="font-size:11px"><span style="color:var(--ink-2);font-weight:600">What the verifier checked:</span> every cited SHA exists, every cited path is tracked at that commit, and every answer carries at least one source. Insufficient evidence returns a refusal, not a guess.</p>
+    </div>
+  </div>
+  <div class="footer"><span>A wrong citation is worse than a refusal.</span><span class="num">05 / 10</span></div>
+  <nav class="nav" aria-label="Slide navigation">
+    <a href="#s4" aria-label="Previous slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.2 6 3.7l3.5 3.5"/></svg></a>
+    <span class="idx">05</span>
+    <a href="#s6" aria-label="Next slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.8 6 8.3l3.5-3.5"/></svg></a>
+  </nav>
 </section>
 
-<!-- 6 -->
-<section class="slide">
-  <div class="top"><div class="kicker">Modules</div><div class="num">06 / 10</div></div>
-  <div class="cols">
-    <div>
-      <img class="shot" src="assets/modules.png" alt="Lineage module graph">
-      <div class="caption">REAL CAPTURE · import edges carry file + line evidence</div>
-    </div>
-    <div class="stack">
-      <h2>The map behind the story.</h2>
-      <p>Module nodes are derived from real imports. Hover an edge to see the file and line that created it; select a module for files, LOC, dependencies and blast radius.</p>
-      <div class="panel">
-        <div class="mini">MODULE PURPOSE · FLASK / DOCS · AI</div>
-        <p style="font-size:15px;margin-top:8px">"The docs module provides the Sphinx configuration for building Flask's documentation, defining project metadata, extensions…"</p>
-        <p class="cite" style="color:var(--brand)">cited · docs/conf.py</p>
+<!-- 06 -->
+<section class="slide" id="s6">
+  <div class="masthead">
+    <div class="brand"><img src="assets/lineage-mark.svg" alt=""><span>Lineage</span></div>
+    <div class="meta"><span>Range summary</span><span class="dot"></span><span>Any two refs</span></div>
+  </div>
+  <div class="content">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Range summary</div>
+        <h2>Summarize any<br>two refs.</h2>
       </div>
-      <p class="muted" style="font-size:14px">When the model is unavailable, a structural fallback still names the files and imports that define the module.</p>
+      <p class="lead" style="max-width:38ch;padding-bottom:3px">Choose A and B. Lineage verifies ancestry, walks the range topologically, and summarizes the complete set — merged commits included.</p>
+    </div>
+    <div class="split" style="grid-template-columns:.74fr 1.26fr;gap:40px;align-items:center">
+      <div class="split-copy">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px">
+          <span class="pill mono" style="height:26px;font-size:10px">A · v0.2.0</span>
+          <span style="flex:1;height:1px;background:var(--line-strong);position:relative"></span>
+          <span class="pill mono" style="height:26px;font-size:10px">B · main</span>
+        </div>
+        <div class="list">
+          <div class="list-row"><div class="n">01</div><div><strong>Ancestry is checked first</strong><span>If A is not an ancestor of B, the request fails with a clear error. No silent reordering.</span></div></div>
+          <div class="list-row"><div class="n">02</div><div><strong>One pass, then chunking</strong><span>Up to 40 commits are summarized in one bounded prompt; larger ranges use a map-reduce pass.</span></div></div>
+          <div class="list-row"><div class="n">03</div><div><strong>Citations still apply</strong><span>The summary cites commits and files from the range, checked by the same verifier.</span></div></div>
+        </div>
+        <div class="rule" style="margin:20px 0 16px"></div>
+        <div class="stat-row">
+          <div class="stat"><strong>127</strong><span>commits</span></div>
+          <div class="stat"><strong>7</strong><span>passes</span></div>
+          <div class="stat"><strong>1</strong><span>summary</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="frame">
+          <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><span style="margin-left:6px">localhost:5173 / range</span></div>
+          <img src="assets/range.png" alt="Lineage range summary" style="height:446px">
+        </div>
+        <div class="caption"><span><b>main</b> / 127 commits · 7 passes · every cited commit exists</span><span>FIG. 06</span></div>
+      </div>
     </div>
   </div>
-  <div class="foot"><span>STRUCTURE</span><span>06 / 10</span></div>
+  <div class="footer"><span>Any two refs, both directions, with citations.</span><span class="num">06 / 10</span></div>
+  <nav class="nav" aria-label="Slide navigation">
+    <a href="#s5" aria-label="Previous slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.2 6 3.7l3.5 3.5"/></svg></a>
+    <span class="idx">06</span>
+    <a href="#s7" aria-label="Next slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.8 6 8.3l3.5-3.5"/></svg></a>
+  </nav>
 </section>
 
-<!-- 7 -->
-<section class="slide dark">
-  <div class="top"><div class="kicker">Ask with receipts</div><div class="num">07 / 10</div></div>
-  <div class="cols">
-    <div class="stack">
-      <h2>An answer is<br>a citation trail.</h2>
-      <p style="color:#c9cbc3">Scope the question to the repository, a commit, a module — or a range. The dock sends the exact facts, verifies every SHA and file, and says so when the evidence is missing.</p>
-      <div class="flow" style="color:#e8e8e1"><span style="background:#1b1d1a;border-color:#30322d">question</span><b>→</b><span style="background:#1b1d1a;border-color:#30322d">evidence pack</span><b>→</b><span style="background:#1b1d1a;border-color:#30322d">model</span><b>→</b><span style="background:#1b1d1a;border-color:#30322d">verify</span></div>
-      <div class="panel">
-        <p class="quote" style="font-size:22px">"During this range the repository saw a flood of model-sync commits that refreshed the free-tier model list…"</p>
-        <div class="cite">5b6d909 · models.json · 1 citation verified</div>
+<!-- 07 -->
+<section class="slide" id="s7">
+  <div class="masthead">
+    <div class="brand"><img src="assets/lineage-mark.svg" alt=""><span>Lineage</span></div>
+    <div class="meta"><span>Modules</span><span class="dot"></span><span>Import graph</span></div>
+  </div>
+  <div class="content">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Module map</div>
+        <h2>Imports,<br>not guesses.</h2>
       </div>
-      <p class="muted" style="font-size:13px">Zen-proxy · range 42fa94a..5b6d909 · searched 127 commits</p>
+      <p class="lead" style="max-width:40ch;padding-bottom:3px">JS/TS imports are resolved by dependency-cruiser. Python and Java are parsed statically. Every internal edge carries the file and line that created it.</p>
     </div>
-    <div>
-      <img class="shot dark-shot" src="assets/range.png" alt="Lineage chat over a commit range" style="max-height:56vh;object-fit:cover;object-position:top">
-      <div class="caption">REAL CAPTURE · range chip stays selected; citations open the commit</div>
+    <div class="split" style="grid-template-columns:1.02fr .98fr;gap:42px;align-items:center">
+      <div>
+        <div class="frame">
+          <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><span style="margin-left:6px">localhost:5173 / modules</span></div>
+          <img src="assets/modules.png" alt="Lineage module dependency map" style="height:426px">
+        </div>
+        <div class="caption"><span><b>4 modules</b> / 1 internal edge / Shell unsupported</span><span>FIG. 07</span></div>
+      </div>
+      <div class="split-copy">
+        <div class="list">
+          <div class="list-row"><div class="n">01</div><div><strong>Bidirectional dependencies</strong><span>A module shows what it imports and what would break if it changed.</span></div></div>
+          <div class="list-row"><div class="n">02</div><div><strong>Evidence on every edge</strong><span>Hover an edge to see its `file:line`. Aliases resolve; unresolved imports stay visible.</span></div></div>
+          <div class="list-row"><div class="n">03</div><div><strong>Honest degradation</strong><span>Shell, binary, and oversized files are listed as unsupported instead of silently dropped.</span></div></div>
+        </div>
+        <div class="card" style="margin-top:16px;padding:11px 13px;background:var(--surface-2)">
+          <div class="mono" style="font-size:8.5px;line-height:1.7;color:var(--ink-3)">test/zen-proxy.test.mjs:32<br><span class="muted">└─ imports ─→</span> zen-proxy.mjs</div>
+        </div>
+        <div class="stat-row" style="margin-top:18px">
+          <div class="stat"><strong>4</strong><span>modules</span></div>
+          <div class="stat"><strong>1</strong><span>internal edge</span></div>
+          <div class="stat"><strong>1</strong><span>unsupported</span></div>
+        </div>
+        <p class="body" style="font-size:10.5px;margin-top:14px">Module purpose sentences are AI-written. The node, its files, and its edges are not.</p>
+      </div>
     </div>
   </div>
-  <div class="foot"><span>RECEIPTS</span><span>07 / 10</span></div>
+  <div class="footer"><span>Aliases resolved / externals separated / cycles shown once.</span><span class="num">07 / 10</span></div>
+  <nav class="nav" aria-label="Slide navigation">
+    <a href="#s6" aria-label="Previous slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.2 6 3.7l3.5 3.5"/></svg></a>
+    <span class="idx">07</span>
+    <a href="#s8" aria-label="Next slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.8 6 8.3l3.5-3.5"/></svg></a>
+  </nav>
 </section>
 
-<!-- 8 -->
-<section class="slide">
-  <div class="top"><div class="kicker">Insights</div><div class="num">08 / 10</div></div>
-  <div class="cols">
-    <div class="stack">
-      <h2>Where a newcomer<br>should look first.</h2>
-      <p>Insights are deterministic: hotspots by non-merge churn, co-change pairs with confidence, and a learning path built from import depth.</p>
-      <div class="cols" style="grid-template-columns:1fr 1fr;gap:14px">
-        <div class="panel"><div class="big-number" style="font-size:44px">6507</div><div class="mini">zen-proxy.mjs · churn</div></div>
-        <div class="panel"><div class="big-number" style="font-size:44px">4</div><div class="mini">modules · path start</div></div>
+<!-- 08 -->
+<section class="slide" id="s8">
+  <div class="masthead">
+    <div class="brand"><img src="assets/lineage-mark.svg" alt=""><span>Lineage</span></div>
+    <div class="meta"><span>Insights</span><span class="dot"></span><span>Where change concentrates</span></div>
+  </div>
+  <div class="content">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Insights</div>
+        <h2>See where change<br>concentrates.</h2>
       </div>
-      <p class="muted" style="font-size:14px">Hotspot rows open the touching commit; path rows open the module.</p>
+      <p class="lead" style="max-width:40ch;padding-bottom:3px">Hotspots rank modules by churn. Co-change finds files that move together. The learning path orders modules from entry points to leaves.</p>
     </div>
-    <div>
-      <img class="shot" src="assets/insights.png" alt="Lineage insights view">
-      <div class="caption">REAL CAPTURE · deterministic ranking, cached per repository</div>
+    <div class="split" style="grid-template-columns:1.24fr .76fr;gap:40px;align-items:center">
+      <div>
+        <div class="frame">
+          <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><span style="margin-left:6px">localhost:5173 / insights</span></div>
+          <img src="assets/insights.png" alt="Lineage insights with hotspots and learning path" style="height:437px">
+        </div>
+        <div class="caption"><span><b>Churn</b> / 6,507 · 6,368 · 1,852 lines changed</span><span>FIG. 08</span></div>
+      </div>
+      <div class="split-copy">
+        <div class="list">
+          <div class="list-row"><div class="n">01</div><div><strong>Hotspots</strong><span>Non-merge churn over the last 63 commits, with the newest touching commit.</span></div></div>
+          <div class="list-row"><div class="n">02</div><div><strong>Co-change</strong><span>Pairs edited together at least three times, with a confidence ratio.</span></div></div>
+          <div class="list-row"><div class="n">03</div><div><strong>Learning path</strong><span>Entry points first, leaves last. Every row opens the module it names.</span></div></div>
+        </div>
+        <div class="rule" style="margin:20px 0 16px"></div>
+        <div class="stat-row">
+          <div class="stat"><strong>6,507</strong><span>max churn</span></div>
+          <div class="stat"><strong>≥3</strong><span>co-edit threshold</span></div>
+          <div class="stat"><strong>4</strong><span>path steps</span></div>
+        </div>
+      </div>
     </div>
   </div>
-  <div class="foot"><span>INSIGHTS</span><span>08 / 10</span></div>
+  <div class="footer"><span>All three views are deterministic; no model call is involved.</span><span class="num">08 / 10</span></div>
+  <nav class="nav" aria-label="Slide navigation">
+    <a href="#s7" aria-label="Previous slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.2 6 3.7l3.5 3.5"/></svg></a>
+    <span class="idx">08</span>
+    <a href="#s9" aria-label="Next slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.8 6 8.3l3.5-3.5"/></svg></a>
+  </nav>
 </section>
 
-<!-- 9 -->
-<section class="slide">
-  <div class="top"><div class="kicker">Proof</div><div class="num">09 / 10</div></div>
-  <div class="stack" style="gap:22px">
-    <h2>Small enough to audit.<br>Tested against real repositories.</h2>
-    <table class="proof">
-      <thead><tr><th>Repository</th><th>Language</th><th>Modules / edges</th><th>Purpose</th></tr></thead>
-      <tbody>
-        <tr><td class="mono">expressjs/express</td><td>JS</td><td class="mono">4 / 6</td><td>AI · 6 citations</td></tr>
-        <tr><td class="mono">pallets/flask</td><td>Python</td><td class="mono">4 / 2</td><td>AI · 1 citation</td></tr>
-        <tr><td class="mono">psf/requests</td><td>Python</td><td class="mono">4 / 2</td><td>AI · 2 citations</td></tr>
-        <tr><td class="mono">apache/commons-lang</td><td>Java</td><td class="mono">2 / 1</td><td>structural fallback</td></tr>
-        <tr><td class="mono">12errh/zen-proxy</td><td>JS</td><td class="mono">4+ modules</td><td>range chat · 127 searched</td></tr>
-      </tbody>
-    </table>
-    <div class="cols" style="grid-template-columns:1fr 1fr;gap:24px">
-      <div class="bullets">
-        <div><span class="dot"></span><span><strong>23 test files, 136 tests</strong> — typecheck and tests green in one gate.</span></div>
-        <div><span class="dot"></span><span><strong>No native modules</strong> — pure JS/WASM; Node 22/24/26.</span></div>
+<!-- 09 -->
+<section class="slide" id="s9">
+  <div class="masthead">
+    <div class="brand"><img src="assets/lineage-mark.svg" alt=""><span>Lineage</span></div>
+    <div class="meta"><span>Chat</span><span class="dot"></span><span>Scope, answer, evidence</span></div>
+  </div>
+  <div class="content">
+    <div class="section-head">
+      <div>
+        <div class="eyebrow">Chat</div>
+        <h2>Ask the repository.<br>See the evidence.</h2>
       </div>
-      <div class="bullets">
-        <div><span class="dot"></span><span><strong>Runtime key</strong> — env or Settings; the app stays usable without one.</span></div>
-        <div><span class="dot"></span><span><strong>Boring failure</strong> — unsupported language degrades; bad evidence refuses.</span></div>
+      <p class="lead" style="max-width:40ch;padding-bottom:3px">Scope the chat to a commit, a range, a module, or the whole repository. Each answer keeps the sources it used, one click away.</p>
+    </div>
+    <div class="split" style="grid-template-columns:.76fr 1.24fr;gap:40px;align-items:center">
+      <div class="split-copy">
+        <div class="list">
+          <div class="list-row"><div class="n">01</div><div><strong>Scoped</strong><span>Commit, range, module, or repository. The scope changes what evidence is available.</span></div></div>
+          <div class="list-row"><div class="n">02</div><div><strong>Grounded</strong><span>Answers cite commits and files. Click a source to open it in the inspector.</span></div></div>
+          <div class="list-row"><div class="n">03</div><div><strong>Honest</strong><span>If the clone does not contain the evidence, the answer refuses instead of guessing.</span></div></div>
+        </div>
+        <div class="rule" style="margin:20px 0 16px"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <span class="pill" style="height:22px;font-size:9px">commit a96c00b</span>
+          <span class="pill" style="height:22px;font-size:9px;background:transparent;border-color:var(--line);color:var(--ink-3)">range main</span>
+          <span class="pill" style="height:22px;font-size:9px;background:transparent;border-color:var(--line);color:var(--ink-3)">module</span>
+        </div>
+      </div>
+      <div>
+        <div class="frame">
+          <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><span style="margin-left:6px">localhost:5173 / chat</span></div>
+          <img src="assets/chat-dock.png" alt="Lineage chat with verified sources" style="height:452px;object-position:top">
+        </div>
+        <div class="caption"><span><b>3 sources</b> / commit a96c00b · zen-proxy.mjs · test file</span><span>FIG. 09</span></div>
       </div>
     </div>
   </div>
-  <div class="foot"><span>PROOF</span><span>09 / 10</span></div>
+  <div class="footer"><span>The chat is useful without a key; with one, answers are grounded and checked.</span><span class="num">09 / 10</span></div>
+  <nav class="nav" aria-label="Slide navigation">
+    <a href="#s8" aria-label="Previous slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.2 6 3.7l3.5 3.5"/></svg></a>
+    <span class="idx">09</span>
+    <a href="#s10" aria-label="Next slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.8 6 8.3l3.5-3.5"/></svg></a>
+  </nav>
 </section>
 
 <!-- 10 -->
-<section class="slide dark">
-  <div class="top"><div class="kicker">Try it</div><div class="num">10 / 10</div></div>
-  <div class="cols">
-    <div class="stack">
-      <h2>Five minutes.<br>One repository.</h2>
-      <div class="panel" style="padding:20px">
-        <p style="font-family:var(--mono);font-size:14px;line-height:2;color:#d8d9d2">npm install<br>npm run dev<br><span style="color:#6ee7d3">→ localhost:5173</span></p>
-      </div>
-      <p style="color:#c9cbc3">Try <span style="font-family:var(--mono);color:#f4f3ee">expressjs/express</span>, <span style="font-family:var(--mono);color:#f4f3ee">pallets/flask</span>, or the demo <span style="font-family:var(--mono);color:#f4f3ee">12errh/zen-proxy</span>.</p>
-      <div class="flow" style="color:#e8e8e1"><span style="background:#1b1d1a;border-color:#30322d">no key required</span><b>·</b><span style="background:#1b1d1a;border-color:#30322d">set one in Settings</span></div>
-    </div>
-    <div class="stack">
-      <div class="panel">
-        <div class="mini" style="color:#6ee7d3">THE HONEST LIMITS</div>
-        <div class="bullets" style="margin-top:12px;color:#c9cbc3">
-          <div><span class="dot"></span><span>Clone cap: 50 MB; larger repositories are refused, not half-read.</span></div>
-          <div><span class="dot"></span><span>Python/Java imports are resolved heuristically, not by a compiler.</span></div>
-          <div><span class="dot"></span><span>AI needs a reachable OpenAI-compatible endpoint; without one, the app runs heuristic and says so.</span></div>
-          <div><span class="dot"></span><span>No video in this submission; this deck and the raw AI record are the evidence.</span></div>
+<section class="slide" id="s10">
+  <div class="masthead">
+    <div class="brand"><img src="assets/lineage-mark.svg" alt=""><span>Lineage</span></div>
+    <div class="meta"><span>Run it</span><span class="dot"></span><span>MIT · local-first</span></div>
+  </div>
+  <div class="content">
+    <div class="split" style="grid-template-columns:1.04fr .96fr;gap:52px;align-items:center">
+      <div class="split-copy">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px">
+          <img src="assets/lineage-mark.svg" alt="Lineage logo" style="width:30px;height:32px">
+          <span style="font-size:22px;font-weight:600;letter-spacing:-.03em">Lineage</span>
+          <span class="pill" style="height:22px;font-size:9px;margin-left:4px"><i></i> RASathon 1.0</span>
+        </div>
+        <h2>Paste a URL.<br>Start reading.</h2>
+        <p class="lead" style="margin-top:14px">One clone, one deterministic graph, and a chat that can prove where its answers came from. Nothing is configured for a particular repository.</p>
+        <div class="list" style="margin-top:20px">
+          <div class="list-row"><div class="n">→</div><div><strong>Run it</strong><span>npm install &amp;&amp; npm run dev · web :5173 · API :8787</span></div></div>
+          <div class="list-row"><div class="n">→</div><div><strong>Watch it</strong><span>lineage-demo.mp4 · 2:16 · dark mode · real capture</span></div></div>
+          <div class="list-row"><div class="n">→</div><div><strong>Read it</strong><span>README.md · docs/ARCHITECTURE.md · docs/PLAN.md</span></div></div>
         </div>
       </div>
-      <div class="url">github.com/12errh/lineage</div>
+      <div>
+        <div class="terminal" style="padding:16px 18px">
+          <span class="prompt">$</span> npm run verify<br>
+          <span class="ok">typecheck  server  ✓</span><br>
+          <span class="ok">typecheck  web     ✓</span><br>
+          <span class="ok">Test Files 24 passed (24)</span><br>
+          <span class="ok">Tests      154 passed (154)</span><br><br>
+          <span class="prompt">$</span> npm run build<br>
+          <span class="ok">server ✓   web ✓   0 errors</span>
+        </div>
+        <div class="stat-row" style="margin-top:18px">
+          <div class="stat"><strong>128</strong><span>commits read</span></div>
+          <div class="stat"><strong>154</strong><span>tests green</span></div>
+          <div class="stat"><strong>0</strong><span>hardcoded repos</span></div>
+        </div>
+        <div class="caption" style="margin-top:16px"><span>github.com/12errh/lineage</span><span>10 / 10</span></div>
+        <p class="body" style="font-size:10px;margin-top:6px">OpenAI-compatible model · key from `.env` or Settings · no key required for the graph</p>
+      </div>
     </div>
   </div>
-  <div class="foot"><span>LINEAGE</span><span>10 / 10</span></div>
+  <div class="footer"><span>Deterministic structure. Generated prose. Verified citations.</span><span class="num">10 / 10</span></div>
+  <nav class="nav" aria-label="Slide navigation">
+    <a href="#s9" aria-label="Previous slide"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.2 6 3.7l3.5 3.5"/></svg></a>
+    <span class="idx">10</span>
+    <span class="btn off" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.8 6 8.3l3.5-3.5"/></svg></span>
+  </nav>
 </section>
 
 </body>

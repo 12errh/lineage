@@ -22,7 +22,7 @@
   <a href="https://react.dev"><img src="https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB" alt="React 19"></a>
   <a href="https://fastify.dev"><img src="https://img.shields.io/badge/Fastify-5-000000?logo=fastify&logoColor=white" alt="Fastify 5"></a>
   <a href="https://github.com/12errh/lineage"><img src="https://img.shields.io/badge/GitHub-12errh%2Flineage-181717?logo=github&logoColor=white" alt="GitHub repository"></a>
-  <a href="#tests"><img src="https://img.shields.io/badge/tests-151%20passing-2ea44f" alt="151 tests passing"></a>
+  <a href="#tests"><img src="https://img.shields.io/badge/tests-154%20passing-2ea44f" alt="154 tests passing"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT licence"></a>
 </p>
 
@@ -192,7 +192,7 @@ npm run build      # production build of the web app
 
 ### Tests
 
-131 tests across pure graph layout, git facts, clone lifecycle, module resolution, citation verification, range summary, chat retrieval, insights, persistence and the full React flow. `npm run verify` is the definition of green.
+154 tests across 24 files: pure graph layout, git facts, clone lifecycle, module resolution, citation verification, range summary, chat retrieval, insights, persistence and the full React flow. `npm run verify` is the definition of green.
 
 ---
 
@@ -207,6 +207,10 @@ Anything public on GitHub, with first-class module analysis for:
 For everything else Lineage still renders the commit history, search, chat and folder structure — it does not crash on an unfamiliar language.
 
 ---
+
+## Submission
+
+The RASathon package is in [`docs/submission/`](docs/submission/): the narrated 2:16 demo, the 10-slide deck as HTML and PDF, real captures, complete AI-usage transcripts, and checksums.
 
 ## Docs
 

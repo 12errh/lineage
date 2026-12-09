@@ -7,8 +7,11 @@ These are the **complete OMP session transcripts** for this repository: raw JSON
 | 2026-12-07T10:20:57Z | 1.1 KB | 3.2 KB | `240c794085b50026417b8fb7fc25eb46af3bf61a2ab777e5cde1dbd397cdcfe0` |
 | 2026-12-07T10:21:26Z | 6.4 MB | 36.4 MB | `ffbe088d25007647a449d88ed8d78805bccba49b0145292b613bd526d4170955` |
 | 2026-12-08T06:36:39Z | 41 KB | 188 KB | `828b34f2977daa4536c78e902d41cbf2bf3e3b4e4bf204177b4bfe53388bc7ce` |
+| 2026-12-08T17:38:22Z | 1.9 MB | 10.4 MB | `22529c7b3458f4b5a18cced34917c8ff583d7130bca23c91b7a1c9955cea180e` |
 
-The large 2026-12-07 session is the main build: slices 0–16, design migration, and validation. The 2026-12-08 session records the submission packaging.
+The large 2026-12-07 session is the main build: slices 0–15, design migration, and validation. The 2026-12-08 morning session records the submission packaging; the final 2026-12-08T17:38Z session is the deep review, the chat/citation repair, the demo recording, and the slide rebuild.
+
+`session-2026-12-09.md` is a readable Markdown transcript of that final session for reviewers who do not want to parse JSONL. The `.jsonl.gz` file beside it is the complete event stream.
 
 ## Reading a transcript
 
