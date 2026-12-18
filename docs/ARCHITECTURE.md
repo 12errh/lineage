@@ -48,6 +48,9 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 - The commit graph is custom SVG driven by `src/lib/lanes.ts`; the server's
   `core/lanes.ts` remains the contract the API tests check. Rendering is verified in
   a browser because jsdom does not lay out SVG.
+- Large histories are loaded in pages of 500 (`limit` + `offset`) and the list and SVG
+  graph are virtualized: only visible rows and intersecting edges are mounted, and
+  scrolling near the bottom (or the footer button) loads the next page.
 - Screens whose slice has shipped are wired to the API. Screens for future slices
   (modules, chat, range summary, settings) stay as designed mocks and are replaced
   slice by slice without visual changes (`docs/UI.md`).
@@ -101,7 +104,7 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 | POST | `/api/repos` | `{url}` → `{repoId, cached}`; starts a clone, or returns the existing id without cloning |
 | GET | `/api/repos/:id/events` | SSE: `phase`, `percent`, `done`, `error`; a ready repo replays `done` immediately |
 | GET | `/api/repos/:id` | summary + status; `commitCount` counts the default branch, `totalCommits`/`branchCount` count all refs |
-| GET | `/api/repos/:id/commits` | `branch, author, since, until, path, q, limit` → nodes + lanes; full history by default, optional `limit` slices it |
+| GET | `/api/repos/:id/commits` | `branch, author, since, until, path, q, limit, offset` → nodes + lanes; full history by default, `limit` + `offset` page it with stable global lanes |
 | GET | `/api/repos/:id/commits/:sha` | detail + file list |
 | GET | `/api/repos/:id/commits/:sha/diff` | `?path=` → patch (max 400 lines, `truncated: true`) |
 | GET | `/api/repos/:id/modules` | graph + externals |
@@ -227,7 +230,7 @@ The route emits progress events, then a single final. A missing key or provider 
 | `git log` parse | three passes in parallel; 6.4k commits ≈ 4 s, 100k still seconds |
 | Diff per commit | lazy, per file, on demand |
 | LLM | disk cache keyed by `sha256(model|prompt)`; SSE progress while the provider works; deterministic heuristic when it is unavailable |
-| Rendering | no commit cap; every matching commit is returned and rendered. An explicit `limit` request is reported via `truncated` |
+| Rendering | no commit cap; every matching commit is reachable. The UI pages requests (500 rows), virtualizes rows/SVG edges, and reports partial pages via `truncated`/`offset` |
 
 ## Security
 

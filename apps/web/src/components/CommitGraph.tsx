@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { GitMerge, SearchX } from "lucide-react";
 import { useApp } from "../store";
@@ -10,42 +10,54 @@ import { cn } from "../utils/cn";
 const ROW = 56;
 const LANE = 16;
 const PAD = 22;
+const OVERSCAN = 8;
+const FALLBACK_VIEWPORT = 720;
 
-function Graph({ commits, selected, animate }: { commits: Commit[]; selected: string; animate: boolean }) {
+function Graph({ commits, selected, animate, firstRow, lastRow }: { commits: Commit[]; selected: string; animate: boolean; firstRow: number; lastRow: number }) {
   const reduce = useReducedMotion();
   const L = useMemo(() => deriveEdges(commits), [commits]);
   const w = PAD * 2 + (L.laneCount - 1) * LANE;
   const o = { rowH: ROW, laneW: LANE, x0: PAD, y0: ROW / 2 };
   const selRow = commits.findIndex((c) => c.sha === selected);
+  const start = Math.max(0, firstRow - 2);
+  const end = Math.min(commits.length - 1, lastRow + 2);
+  const edges = useMemo(() => L.edges.filter((e) => e.fromRow <= end && e.toRow >= start), [L, start, end]);
+  if (commits.length === 0) return null;
+  const svgTop = start * ROW;
+  const svgHeight = Math.max(ROW, (end - start + 1) * ROW);
   // Lift the graph above row highlights so hover/selection backgrounds cannot cover the lane dots.
   return (
-    <svg className="pointer-events-none absolute top-0 left-0 z-10" width={w} height={commits.length * ROW} fill="none" aria-hidden>
-      {L.edges.map((e) => (
-        <motion.path key={`${commits[e.fromRow].sha}-${commits[e.toRow].sha}`} d={edgePath(e, o)} stroke={laneColor(e.lane)} strokeWidth={2} strokeLinecap="round"
-          initial={animate && !reduce ? { pathLength: 0 } : false} animate={{ pathLength: 1 }}
-          transition={{ duration: 0.45, delay: animate ? Math.min(e.fromRow * 0.03, 0.8) : 0, ease: [0.4, 0, 0.2, 1] }} opacity={selRow >= 0 && (e.fromRow === selRow || e.toRow === selRow) ? 1 : 0.7} />
-      ))}
-      {L.rows.map((r, i) => {
-        const c = commits[i];
-        const cx = PAD + r.lane * LANE;
-        const cy = ROW / 2 + i * ROW;
-        const isSel = c.sha === selected;
-        return (
-          <g key={c.sha}>
-            <motion.circle cx={cx} cy={cy} animate={{ r: isSel ? 11 : 0, opacity: isSel ? 0.22 : 0 }} transition={{ type: "spring", bounce: 0, duration: 0.3 }} fill={laneColor(r.lane)} />
-            <circle cx={cx} cy={cy} r={c.isMerge ? 6 : 5} fill={c.isMerge ? "var(--surface)" : laneColor(r.lane)} stroke={laneColor(r.lane)} strokeWidth={2.2} />
-            {c.isMerge && <circle cx={cx} cy={cy} r={1.8} fill={laneColor(r.lane)} />}
-          </g>
-        );
-      })}
+    <svg className="pointer-events-none absolute left-0 z-10 overflow-hidden" style={{ top: svgTop }} width={w} height={svgHeight} fill="none" aria-hidden>
+      <g transform={`translate(0 ${-start * ROW})`}>
+        {edges.map((e) => (
+          <motion.path key={`${commits[e.fromRow].sha}-${commits[e.toRow].sha}`} d={edgePath(e, o)} stroke={laneColor(e.lane)} strokeWidth={2} strokeLinecap="round"
+            initial={animate && !reduce ? { pathLength: 0 } : false} animate={{ pathLength: 1 }}
+            transition={{ duration: 0.45, delay: animate ? Math.min(e.fromRow * 0.03, 0.8) : 0, ease: [0.4, 0, 0.2, 1] }} opacity={selRow >= 0 && (e.fromRow === selRow || e.toRow === selRow) ? 1 : 0.7} />
+        ))}
+        {L.rows.slice(start, end + 1).map((r, offset) => {
+          const i = start + offset;
+          const c = commits[i];
+          const cx = PAD + r.lane * LANE;
+          const cy = ROW / 2 + i * ROW;
+          const isSel = c.sha === selected;
+          return (
+            <g key={c.sha}>
+              <motion.circle cx={cx} cy={cy} animate={{ r: isSel ? 11 : 0, opacity: isSel ? 0.22 : 0 }} transition={{ type: "spring", bounce: 0, duration: 0.3 }} fill={laneColor(r.lane)} />
+              <circle cx={cx} cy={cy} r={c.isMerge ? 6 : 5} fill={c.isMerge ? "var(--surface)" : laneColor(r.lane)} stroke={laneColor(r.lane)} strokeWidth={2.2} />
+              {c.isMerge && <circle cx={cx} cy={cy} r={1.8} fill={laneColor(r.lane)} />}
+            </g>
+          );
+        })}
+      </g>
     </svg>
   );
 }
 const GraphM = memo(Graph);
 
 export function CommitList({ commits, loading, firstPaint }: { commits: Commit[]; loading: boolean; firstPaint: boolean }) {
-  const { sha, selectCommit, resetFilters, avatars } = useApp();
+  const { sha, selectCommit, resetFilters, avatars, loadMore, hasMore, loadingMore, total } = useApp();
   const listRef = useRef<HTMLDivElement>(null);
+  const [viewport, setViewport] = useState({ top: 0, height: FALLBACK_VIEWPORT });
   const L = useMemo(() => deriveEdges(commits), [commits]);
   const w = PAD * 2 + (L.laneCount - 1) * LANE;
   const tips = useMemo(() => {
@@ -54,6 +66,23 @@ export function CommitList({ commits, loading, firstPaint }: { commits: Commit[]
     commits.forEach((c) => { if (!seen.has(c.branch)) { seen.add(c.branch); m.set(c.sha, c.branch); } });
     return m;
   }, [commits]);
+
+  const measure = useCallback(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const top = el.scrollTop;
+    const height = el.clientHeight || FALLBACK_VIEWPORT;
+    setViewport((prev) => (prev.top === top && prev.height === height ? prev : { top, height }));
+  }, []);
+
+  useEffect(() => {
+    measure();
+    const el = listRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [measure, commits.length, loading]);
 
   // j / k navigation
   useEffect(() => {
@@ -64,13 +93,20 @@ export function CommitList({ commits, loading, firstPaint }: { commits: Commit[]
       if (!dir || !commits.length) return;
       e.preventDefault();
       const i = commits.findIndex((c) => c.sha === sha);
-      const n = commits[Math.max(0, Math.min(commits.length - 1, (i < 0 ? 0 : i + dir)))];
+      const target = Math.max(0, Math.min(commits.length - 1, (i < 0 ? 0 : i + dir)));
+      const n = commits[target];
       selectCommit(n.sha);
-      listRef.current?.querySelector(`[data-sha="${n.sha}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      const el = listRef.current;
+      if (el) {
+        const rowTop = target * ROW;
+        if (rowTop < el.scrollTop) el.scrollTop = Math.max(0, rowTop - ROW);
+        else if (rowTop + ROW > el.scrollTop + el.clientHeight) el.scrollTop = rowTop + ROW - el.clientHeight + ROW;
+        measure();
+      }
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
-  }, [commits, sha, selectCommit]);
+  }, [commits, sha, selectCommit, measure]);
 
   if (loading) {
     return (
@@ -97,11 +133,25 @@ export function CommitList({ commits, loading, firstPaint }: { commits: Commit[]
       </div>
     );
   }
+
+  const firstRow = Math.max(0, Math.floor(viewport.top / ROW) - OVERSCAN);
+  const lastRow = Math.min(commits.length - 1, Math.ceil((viewport.top + viewport.height) / ROW) + OVERSCAN);
+  const visible = commits.slice(firstRow, lastRow + 1);
+  const footerHeight = hasMore ? 64 : 0;
+
+  const onScroll = () => {
+    measure();
+    const el = listRef.current;
+    if (!el || !hasMore || loadingMore) return;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - ROW * 6) loadMore();
+  };
+
   return (
-    <div ref={listRef} role="listbox" aria-label="Commits" className="relative p-3" style={{ minHeight: commits.length * ROW + 24 }}>
-      <div className="relative" style={{ height: commits.length * ROW }}>
-        <GraphM commits={commits} selected={sha} animate={firstPaint} />
-        {commits.map((c, i) => {
+    <div ref={listRef} role="listbox" aria-label="Commits" onScroll={onScroll} className="relative h-full overflow-y-auto p-3">
+      <div className="relative" style={{ height: commits.length * ROW + footerHeight }}>
+        <GraphM commits={commits} selected={sha} animate={firstPaint} firstRow={firstRow} lastRow={lastRow} />
+        {visible.map((c, offset) => {
+          const i = firstRow + offset;
           const s = stats(c);
           const lane = L.rows[i].lane;
           return (
@@ -126,6 +176,13 @@ export function CommitList({ commits, loading, firstPaint }: { commits: Commit[]
             </div>
           );
         })}
+        {hasMore && (
+          <div className="absolute inset-x-0 flex justify-center py-3" style={{ top: commits.length * ROW }}>
+            <Button size="sm" onClick={loadMore} disabled={loadingMore}>
+              {loadingMore ? "Loading older commits…" : `Load older commits (${Math.max(0, total - commits.length)})`}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

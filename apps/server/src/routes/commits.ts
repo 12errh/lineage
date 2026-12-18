@@ -12,6 +12,7 @@ interface RepoParams {
 
 interface CommitsQuery {
   limit?: string
+  offset?: string
   q?: string
   branch?: string
   author?: string
@@ -99,22 +100,28 @@ export async function commitRoutes(app: FastifyInstance, options: { store: RepoS
     if (!facts) return reject(reply, new AppError('NOT_READY'))
 
     const filtered = filterOrder(facts, request.query)
-    const requested = request.query.limit === undefined ? undefined : Number(request.query.limit)
-    const order = requested !== undefined && Number.isFinite(requested)
-      ? filtered.slice(0, Math.max(1, Math.trunc(requested)))
-      : filtered
-    const layout = layoutLanes({ commits: facts.commits, order })
+    const requestedOffset = request.query.offset === undefined ? 0 : Number(request.query.offset)
+    const offset = Number.isFinite(requestedOffset) && requestedOffset > 0 ? Math.trunc(requestedOffset) : 0
+    const requestedLimit = request.query.limit === undefined ? undefined : Number(request.query.limit)
+    const limit = requestedLimit !== undefined && Number.isFinite(requestedLimit)
+      ? Math.max(1, Math.trunc(requestedLimit))
+      : filtered.length
+    const layout = layoutLanes({ commits: facts.commits, order: filtered })
+    const pageRows = layout.rows.slice(offset, offset + limit)
+    const shownShas = new Set(pageRows.map((row) => row.sha))
+    const pageEdges = layout.edges.filter((edge) => shownShas.has(edge.from) && shownShas.has(edge.to))
     const bySha = new Map(facts.commits.map((commit) => [commit.sha, commit]))
 
     const response: CommitsResponse = {
       repoId: request.params.id,
       total: filtered.length,
-      shown: layout.rows.length,
-      truncated: layout.rows.length < filtered.length,
+      shown: pageRows.length,
+      offset,
+      truncated: offset + pageRows.length < filtered.length,
       laneCount: layout.laneCount,
       defaultBranch: facts.repo.defaultBranch,
       headSha: facts.repo.headSha,
-      rows: layout.rows.map((row) => {
+      rows: pageRows.map((row) => {
         const commit = bySha.get(row.sha)
         if (!commit) throw new Error(`facts and layout disagree on ${row.sha}`)
         return {
@@ -128,7 +135,7 @@ export async function commitRoutes(app: FastifyInstance, options: { store: RepoS
           stats: commit.stats,
         }
       }),
-      edges: layout.edges.map((edge) => ({ ...edge })),
+      edges: pageEdges.map((edge) => ({ ...edge })),
       refs: facts.branches.map((branch) => ({ name: branch.name, tipSha: branch.tipSha, isRemote: branch.isRemote })),
     }
 

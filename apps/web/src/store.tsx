@@ -3,7 +3,7 @@ import { AUTHORS, type Commit } from "./lib/data";
 import { adaptCommits, type RepoSummary } from "./lib/adapt";
 import { createRepo, getAvatars, getCommitDetail, getCommitDiff, getCommits, getHealth, getInsights, getModules, getRepo, type RepoSnapshot } from "./lib/api";
 import { clearWorkspace, loadWorkspace, saveWorkspace } from "./lib/persist";
-import type { CommitDetail, FileDiff, InsightsResponse, ModuleGraphResponse } from "@raswar/shared";
+import type { CommitDetail, FileDiff, GraphRow, InsightsResponse, ModuleGraphResponse } from "@raswar/shared";
 import type { Scope } from "./lib/chat";
 
 export type View = "history" | "modules" | "insights";
@@ -20,6 +20,9 @@ interface Ctx {
   enterWorkspace: (repo: RepoSummary, moduleId?: string) => void;
   commits: Commit[];
   total: number;
+  loadingMore: boolean;
+  hasMore: boolean;
+  loadMore: () => void;
   bySha: Record<string, Commit>;
   branches: string[];
   authors: typeof AUTHORS;
@@ -68,6 +71,8 @@ function filterParams(filters: Filters): Record<string, string> {
   return params;
 }
 
+const COMMIT_PAGE_SIZE = 500;
+
 const C = createContext<Ctx>(null!);
 export const useApp = () => useContext(C);
 
@@ -79,7 +84,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [repo, setRepo] = useState<RepoSummary | null>(saved?.repo ?? null);
   const [commits, setCommits] = useState<Commit[]>([]);
   const [total, setTotal] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [bySha, setBySha] = useState<Record<string, Commit>>({});
+  const rowsRef = useRef<GraphRow[]>([]);
+  const nextOffsetRef = useRef(0);
+  const totalRef = useRef(0);
+  const moreAbortRef = useRef<AbortController | null>(null);
+  const loadingMoreRef = useRef(false);
   const [branches, setBranches] = useState<string[]>([]);
   const [authors, setAuthors] = useState<Ctx["authors"]>(AUTHORS);
   const [avatars, setAvatars] = useState<Record<string, string>>({});
@@ -298,6 +309,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSha("");
     setFile(null);
     setTotal(0);
+    rowsRef.current = [];
+    nextOffsetRef.current = 0;
+    totalRef.current = 0;
+    moreAbortRef.current?.abort();
+    moreAbortRef.current = null;
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
     setAvatars({});
     setRangeScope(null);
     setScopeKind((kind) => (kind === "range" ? "global" : kind));
@@ -310,11 +328,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const controller = new AbortController();
     const params = filterParams(filters);
     const delay = filters.q.trim() ? 220 : 0;
+    moreAbortRef.current?.abort();
+    moreAbortRef.current = null;
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
+    rowsRef.current = [];
+    nextOffsetRef.current = 0;
+    totalRef.current = 0;
     const timer = window.setTimeout(() => {
       setGraph("loading");
-      void getCommits(repo.id, params, controller.signal)
+      const pageParams = { ...params, limit: String(COMMIT_PAGE_SIZE), offset: "0" };
+      void getCommits(repo.id, pageParams, controller.signal)
         .then((response) => {
           if (controller.signal.aborted) return;
+          rowsRef.current = response.rows;
+          nextOffsetRef.current = response.rows.length;
+          totalRef.current = response.total;
           const mergeAuthors = initialized.current;
           const adapted = adaptCommits(response, Date.now(), { mergeAuthors });
           setCommits(adapted.commits);
@@ -346,11 +375,54 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       window.clearTimeout(timer);
       controller.abort();
+      moreAbortRef.current?.abort();
+      moreAbortRef.current = null;
+      loadingMoreRef.current = false;
     };
   }, [repo, stage, filters, flash, restoring]);
 
+  const loadMore = useCallback(() => {
+    const repoId = repo?.id;
+    if (!repoId || stage !== "workspace" || restoring || loadingMoreRef.current) return;
+    if (nextOffsetRef.current >= totalRef.current) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    const controller = new AbortController();
+    moreAbortRef.current = controller;
+    const params = {
+      ...filterParams(filters),
+      limit: String(COMMIT_PAGE_SIZE),
+      offset: String(nextOffsetRef.current),
+    };
+    void getCommits(repoId, params, controller.signal)
+      .then((response) => {
+        if (controller.signal.aborted) return;
+        const known = new Set(rowsRef.current.map((row) => row.sha));
+        const fresh = response.rows.filter((row) => !known.has(row.sha));
+        rowsRef.current = [...rowsRef.current, ...fresh];
+        nextOffsetRef.current += response.rows.length;
+        totalRef.current = response.total;
+        const adapted = adaptCommits(response, Date.now(), { mergeAuthors: true, rows: rowsRef.current });
+        setCommits(adapted.commits);
+        setBySha(adapted.bySha);
+        setBranches(adapted.branches);
+        setAuthors({ ...AUTHORS });
+        setTotal(response.total);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) flash(error instanceof Error ? error.message : "Could not load more commits");
+      })
+      .finally(() => {
+        if (moreAbortRef.current === controller) {
+          moreAbortRef.current = null;
+          loadingMoreRef.current = false;
+          setLoadingMore(false);
+        }
+      });
+  }, [repo, stage, restoring, filters, flash]);
+
   const value = useMemo<Ctx>(() => ({
-    stage, setStage, repo, enterWorkspace, commits, total, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights,
+    stage, setStage, repo, enterWorkspace, commits, total, loadingMore, hasMore: commits.length < total, loadMore, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights,
     view, setView, sha, selectCommit, file, setFile, mod, selectModule: setMod,
     details, patches, loadDetail, loadPatch,
     filters, setFilters: (f) => setF((p) => ({ ...p, ...f })), resetFilters: () => setF(NO_FILTERS),
@@ -359,7 +431,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setScopeKind: (k) => setScopeKind(k === "module" && !mod ? "global" : k),
     rangeScope, setRangeScope,
     llm, setLlm: (l) => setL((p) => ({ ...p, ...l })), runtime, settings, setSettings, toast, flash, restoring,
-  }), [stage, repo, enterWorkspace, commits, total, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, rangeScope, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch, restoring]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [stage, repo, enterWorkspace, commits, total, loadingMore, loadMore, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, rangeScope, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch, restoring]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <C.Provider value={value}>{children}</C.Provider>;
 }

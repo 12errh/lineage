@@ -122,6 +122,45 @@ describe('GET /api/repos/:id/commits', () => {
     }
   })
 
+  it('pages through the graph with limit and offset while keeping global lane assignment', async () => {
+    const server = await listen()
+    try {
+      const repoId = await openRepo(server.url)
+      const facts = await buildFacts({ dir: repoPath, url: `file://${repoPath}`, owner: 'local', name: 'merge-repo' }, { cache: false })
+      const full = layoutLanes({ commits: facts.commits, order: facts.order })
+      const laneBySha = new Map(full.rows.map((row) => [row.sha, row.lane]))
+
+      const first = (await (await fetch(`${server.url}/api/repos/${repoId}/commits?limit=3&offset=0`)).json()) as CommitsResponse
+      const second = (await (await fetch(`${server.url}/api/repos/${repoId}/commits?limit=3&offset=3`)).json()) as CommitsResponse
+      const last = (await (await fetch(`${server.url}/api/repos/${repoId}/commits?limit=3&offset=6`)).json()) as CommitsResponse
+
+      expect(first.offset).toBe(0)
+      expect(second.offset).toBe(3)
+      expect(second.shown).toBe(3)
+      expect(second.total).toBe(7)
+      expect(second.truncated).toBe(true)
+      expect(last.shown).toBe(1)
+      expect(last.truncated).toBe(false)
+
+      const combined = [...first.rows, ...second.rows]
+      expect(new Set(combined.map((row) => row.sha)).size).toBe(6)
+      for (const row of [...combined, ...last.rows]) expect(row.lane).toBe(laneBySha.get(row.sha))
+      for (const body of [first, second, last]) {
+        const shown = new Set(body.rows.map((row) => row.sha))
+        for (const edge of body.edges) {
+          expect(shown.has(edge.from)).toBe(true)
+          expect(shown.has(edge.to)).toBe(true)
+        }
+      }
+
+      const missing = (await (await fetch(`${server.url}/api/repos/${repoId}/commits?offset=nope`)).json()) as CommitsResponse
+      expect(missing.offset).toBe(0)
+      expect(missing.shown).toBe(7)
+    } finally {
+      await server.close()
+    }
+  })
+
   it('caps the graph at the newest rows when an explicit limit is requested', async () => {
     const server = await listen()
     try {

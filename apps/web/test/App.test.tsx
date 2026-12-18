@@ -54,6 +54,7 @@ const GRAPH: CommitsResponse = {
   repoId: 'repo-1',
   total: 2,
   shown: 2,
+  offset: 0,
   truncated: false,
   laneCount: 1,
   defaultBranch: 'main',
@@ -401,6 +402,33 @@ describe('repository intake', () => {
     fireEvent.click(screen.getByRole('button', { name: /Analyze/ }))
     expect(screen.getByText(/doesn't look like a repository URL/)).toBeTruthy()
     expect(fetch).not.toHaveBeenCalledWith('/api/repos', expect.anything())
+  })
+
+  it('loads older commits on demand and appends them to the graph', async () => {
+    const baseFetch = vi.mocked(fetch).getMockImplementation()!
+    const older = { sha: 'c'.repeat(40), parents: [], lane: 0, subject: 'feat: older commit', author: 'Ada Lovelace', date: '2026-11-01T10:00:00Z', isMerge: false, stats: { files: 1, additions: 1, deletions: 0 } }
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.startsWith('/api/repos/repo-1/commits?')) {
+        const params = new URL(url, 'http://test').searchParams
+        if (params.get('offset') === '2') {
+          return jsonResponse({ ...GRAPH, total: 3, shown: 1, offset: 2, truncated: false, rows: [older], edges: [] })
+        }
+        return jsonResponse({ ...GRAPH, total: 3, shown: 2, offset: 0, truncated: true })
+      }
+      return baseFetch(input, init)
+    })
+
+    render(<App />)
+    await analyze()
+    fireEvent.click(await screen.findByRole('button', { name: /Open workspace/ }))
+    expect((await screen.findAllByText("Merge branch 'feat/x'")).length).toBeGreaterThan(0)
+    expect(screen.getByText('2 of 3 commits')).toBeTruthy()
+
+    fireEvent.click(await screen.findByRole('button', { name: /Load older commits/ }))
+    expect(await screen.findByText('feat: older commit')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Load older commits/ })).toBeNull())
+    expect(screen.getByText('3 of 3 commits')).toBeTruthy()
   })
 
   it('applies AI settings through the server and updates the settings status', async () => {

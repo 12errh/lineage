@@ -96,7 +96,7 @@ export default function History() {
     <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_470px]">
       <section className="flex min-h-0 flex-col" aria-label="Commit history">
         <FilterBar shown={list.length} total={total} />
-        <div className="min-h-0 flex-1 overflow-y-auto"><CommitList commits={list} loading={loading} firstPaint={first} /></div>
+        <div className="min-h-0 flex-1"><CommitList commits={list} loading={loading} firstPaint={first} /></div>
       </section>
       {wide ? (
         <div className="min-h-0 border-l-[0.5px] border-line bg-surface">{loading ? <InspectorSkeleton /> : <Inspector />}</div>

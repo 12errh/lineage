@@ -1,4 +1,4 @@
-import type { CommitsResponse } from '@raswar/shared'
+import type { CommitsResponse, GraphRow } from '@raswar/shared'
 import type { RepoSnapshot } from './api'
 import { AUTHORS, adoptAuthors, type Commit } from './data'
 
@@ -28,8 +28,13 @@ export interface AdaptedGraph {
  * Branch names come from tip reachability so the branch filter is honest;
  * file-level data arrives with the diff slice.
  */
-export function adaptCommits(response: CommitsResponse, now = Date.now(), { mergeAuthors = false }: { mergeAuthors?: boolean } = {}): AdaptedGraph {
-  const bySha = new Map(response.rows.map((row) => [row.sha, row]))
+export function adaptCommits(
+  response: CommitsResponse,
+  now = Date.now(),
+  { mergeAuthors = false, rows }: { mergeAuthors?: boolean; rows?: GraphRow[] } = {},
+): AdaptedGraph {
+  const sourceRows = rows ?? response.rows
+  const bySha = new Map(sourceRows.map((row) => [row.sha, row]))
   const branchOf = new Map<string, string>()
   const localRefs = response.refs.filter((ref) => !ref.isRemote)
   const ordered = [...localRefs].sort((a, b) => (a.name === response.defaultBranch ? -1 : b.name === response.defaultBranch ? 1 : 0))
@@ -47,7 +52,7 @@ export function adaptCommits(response: CommitsResponse, now = Date.now(), { merg
   }
 
   const authors: AdaptedGraph['authors'] = {}
-  const commits = response.rows.map((row): Commit => {
+  const commits = sourceRows.map((row): Commit => {
     const key = slug(row.author) || 'unknown'
     authors[key] ??= { name: row.author, email: '', hue: hueFor(row.author) }
     return {

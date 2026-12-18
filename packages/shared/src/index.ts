@@ -96,6 +96,7 @@ export interface CommitsResponse {
   repoId: string
   total: number
   shown: number
+  offset: number
   truncated: boolean
   laneCount: number
   rows: GraphRow[]
