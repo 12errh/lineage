@@ -159,7 +159,7 @@ export class RepoStore {
     if (running) return running
     const pending = buildMetaFacts({ dir: entry.dir, url: entry.url, owner: entry.owner, name: entry.name })
       .then((facts) => {
-        this.#metaFacts.set(repoId, facts)
+        this.#cacheMetaFacts(repoId, facts)
         return facts
       })
       .finally(() => this.#metaBuilds.delete(repoId))
@@ -226,7 +226,7 @@ export class RepoStore {
           owner: entry.owner,
           name: entry.name,
         })
-        this.#metaFacts.set(repoId, facts)
+        this.#cacheMetaFacts(repoId, facts)
         this.#insights.delete(repoId)
         this.#deepenings.delete(repoId)
         entry.commitCount = countDefaultBranch(facts)
@@ -371,6 +371,19 @@ export class RepoStore {
     }
   }
 
+  /** Keep one large metadata index resident at a time; rebuild on switch instead of risking OOM. */
+  #cacheMetaFacts(repoId: string, facts: Facts): void {
+    for (const key of [...this.#metaFacts.keys()]) {
+      if (key === repoId) continue
+      this.#metaFacts.delete(key)
+      this.#commitFacts.delete(key)
+    }
+    for (const key of [...this.#commitBuilds.keys()]) {
+      if (!key.startsWith(`${repoId}:`)) this.#commitBuilds.delete(key)
+    }
+    this.#metaFacts.set(repoId, facts)
+  }
+
   #clearOrphanTimer(repoId: string): void {
     const timer = this.#orphanTimers.get(repoId)
     if (timer) {
@@ -479,8 +492,12 @@ export class RepoStore {
     }
 
     update({ status: 'cloning', phase: 'cloning', percent: 0 }, { type: 'phase', phase: 'cloning', percent: 0 })
+    for (const key of [...this.#metaFacts.keys()]) {
+      if (key !== repoId) this.#metaFacts.delete(key)
+    }
     this.#metaFacts.delete(repoId)
-    this.#commitFacts.delete(repoId)
+    this.#commitFacts.clear()
+    this.#commitBuilds.clear()
     this.#indexes.delete(repoId)
     this.#moduleGraphs.delete(repoId)
     this.#insights.delete(repoId)
@@ -527,7 +544,7 @@ export class RepoStore {
             name: entry.name,
           }, { signal })
       if (signal.aborted) throw new Error('aborted')
-      if (metaOnly) this.#metaFacts.set(repoId, facts)
+      if (metaOnly) this.#cacheMetaFacts(repoId, facts)
       this.#clearOrphanTimer(repoId)
       update(
         {
