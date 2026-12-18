@@ -165,11 +165,11 @@ export function parseNumstat(output: string): FileFact[] {
   }))
 }
 
-async function readHeadSha(dir: string): Promise<string> {
-  return (await execGit(['-C', dir, 'rev-parse', '--verify', 'HEAD'])).trim()
+async function readHeadSha(dir: string, signal?: AbortSignal): Promise<string> {
+  return (await execGit(['-C', dir, 'rev-parse', '--verify', 'HEAD'], { signal })).trim()
 }
 
-async function readBranches(dir: string): Promise<BranchFact[]> {
+async function readBranches(dir: string, signal?: AbortSignal): Promise<BranchFact[]> {
   const output = await execGit([
     '-C',
     dir,
@@ -177,7 +177,7 @@ async function readBranches(dir: string): Promise<BranchFact[]> {
     '--format=%(refname)%09%(objectname)',
     'refs/heads',
     'refs/remotes',
-  ])
+  ], { signal })
   const branches: BranchFact[] = []
   for (const line of output.split('\n')) {
     if (!line.trim()) continue
@@ -191,10 +191,13 @@ async function readBranches(dir: string): Promise<BranchFact[]> {
   return branches
 }
 
-export async function buildFacts(input: FactsInput, { cache = true }: { cache?: boolean } = {}): Promise<Facts> {
+export async function buildFacts(
+  input: FactsInput,
+  { cache = true, signal }: { cache?: boolean; signal?: AbortSignal } = {},
+): Promise<Facts> {
   const { dir, url, owner, name } = input
   const cachePath = `${dir}.facts.json`
-  const headSha = await readHeadSha(dir)
+  const headSha = await readHeadSha(dir, signal)
 
   if (cache) {
     try {
@@ -205,7 +208,7 @@ export async function buildFacts(input: FactsInput, { cache = true }: { cache?: 
     }
   }
 
-  const defaultBranch = (await execGit(['-C', dir, 'symbolic-ref', '--short', 'HEAD'])).trim()
+  const defaultBranch = (await execGit(['-C', dir, 'symbolic-ref', '--short', 'HEAD'], { signal })).trim()
   const [logOut, bodyOut, diffOut] = await Promise.all([
     execGit([
       '-C',
@@ -216,8 +219,8 @@ export async function buildFacts(input: FactsInput, { cache = true }: { cache?: 
       '--date-order',
       '--date=iso-strict',
       '--format=%x1e%H%x1f%P%x1f%an%x1f%ae%x1f%cI%x1f%s',
-    ]),
-    execGit(['-C', dir, 'log', '--all', '--format=%x1e%H%x1f%b']),
+    ], { signal }),
+    execGit(['-C', dir, 'log', '--all', '--format=%x1e%H%x1f%b'], { signal }),
     execGit([
       '-C',
       dir,
@@ -230,8 +233,9 @@ export async function buildFacts(input: FactsInput, { cache = true }: { cache?: 
       '--numstat',
       '--raw',
       '--format=%x1e%H',
-    ]),
+    ], { signal }),
   ])
+  if (signal?.aborted) throw new Error('aborted')
 
   const commits = parseCommitLog(logOut)
   const bodies = parseBodyLog(bodyOut)
@@ -251,10 +255,11 @@ export async function buildFacts(input: FactsInput, { cache = true }: { cache?: 
   const facts: Facts = {
     version: VERSION,
     repo: { url, owner, name, defaultBranch, headSha },
-    branches: await readBranches(dir),
+    branches: await readBranches(dir, signal),
     commits,
     order: commits.map((commit) => commit.sha),
   }
+  if (signal?.aborted) throw new Error('aborted')
   await writeFile(cachePath, `${JSON.stringify(facts)}\n`)
   return facts
 }

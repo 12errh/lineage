@@ -47,6 +47,8 @@ function publicSnapshot(entry: Entry): RepoSnapshot {
   return snapshot
 }
 
+const ORPHAN_CANCEL_MS = 5_000
+
 export class RepoStore {
   readonly #entries = new Map<string, Entry>()
   readonly #listeners = new Map<string, Set<RepoListener>>()
@@ -54,6 +56,10 @@ export class RepoStore {
   readonly #moduleGraphs = new Map<string, ModuleGraph>()
   readonly #insights = new Map<string, Insights>()
   readonly #avatars = new Map<string, Record<string, string>>()
+  readonly #controllers = new Map<string, AbortController>()
+  readonly #runs = new Map<string, Promise<void>>()
+  readonly #cancellations = new Map<string, Promise<void>>()
+  readonly #orphanTimers = new Map<string, NodeJS.Timeout>()
 
   repoDir(id: string): string {
     return join(config().cacheDir, 'repos', id)
@@ -65,12 +71,15 @@ export class RepoStore {
 
   async start(parsed: ParsedRepo): Promise<{ repoId: string; cached: boolean }> {
     const repoId = this.idFor(parsed)
+    const pendingCancel = this.#cancellations.get(repoId)
+    if (pendingCancel) await pendingCancel
     const existing = this.#entries.get(repoId)
     if (existing && existing.status !== 'error') return { repoId, cached: true }
 
     const dir = this.repoDir(repoId)
-    const adopted = existing ?? (await this.#adopt(repoId, parsed, dir))
+    const adopted = await this.#adopt(repoId, parsed, dir)
     if (adopted) {
+      this.#clearOrphanTimer(repoId)
       this.#entries.set(repoId, adopted)
       return { repoId, cached: true }
     }
@@ -86,8 +95,36 @@ export class RepoStore {
       parsed,
     })
 
-    void this.#run(repoId)
+    this.#launch(repoId)
     return { repoId, cached: false }
+  }
+
+  async cancel(repoId: string): Promise<boolean> {
+    const entry = this.#entries.get(repoId)
+    if (!entry) return false
+    if (entry.status === 'ready' || entry.status === 'error') return false
+    const existing = this.#cancellations.get(repoId)
+    if (existing) {
+      await existing
+      return true
+    }
+
+    this.#clearOrphanTimer(repoId)
+    const controller = this.#controllers.get(repoId)
+    const run = this.#runs.get(repoId)
+    this.#entries.delete(repoId)
+    controller?.abort()
+
+    const cleanup = (async () => {
+      if (run) await run.catch(() => undefined)
+      await this.#cleanup(repoId)
+      this.#controllers.delete(repoId)
+      this.#runs.delete(repoId)
+      this.#cancellations.delete(repoId)
+    })()
+    this.#cancellations.set(repoId, cleanup)
+    await cleanup
+    return true
   }
 
   async facts(repoId: string): Promise<Facts | undefined> {
@@ -139,6 +176,21 @@ export class RepoStore {
     return map
   }
 
+  async authorList(repoId: string): Promise<Array<{ name: string; email: string }>> {
+    const facts = await this.facts(repoId)
+    if (!facts) return []
+    const counts = new Map<string, { name: string; email: string; count: number }>()
+    for (const commit of facts.commits) {
+      const key = commit.author.email.toLowerCase() || commit.author.name.toLowerCase()
+      const known = counts.get(key)
+      if (known) known.count += 1
+      else counts.set(key, { name: commit.author.name, email: commit.author.email, count: 1 })
+    }
+    return [...counts.values()]
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+      .map(({ name, email }) => ({ name, email }))
+  }
+
   async search(repoId: string, query: string, limit: number, combineWith: 'AND' | 'OR' = 'AND'): Promise<SearchHit[] | undefined> {
     const entry = this.#entries.get(repoId)
     if (!entry || entry.status !== 'ready') return undefined
@@ -169,6 +221,7 @@ export class RepoStore {
   subscribe(repoId: string, listener: RepoListener): (() => void) | undefined {
     const entry = this.#entries.get(repoId)
     if (!entry) return undefined
+    this.#clearOrphanTimer(repoId)
 
     let listeners = this.#listeners.get(repoId)
     if (!listeners) {
@@ -183,8 +236,51 @@ export class RepoStore {
 
     return () => {
       listeners.delete(listener)
-      if (listeners.size === 0) this.#listeners.delete(repoId)
+      if (listeners.size === 0) {
+        this.#listeners.delete(repoId)
+        const current = this.#entries.get(repoId)
+        if (current && current.status !== 'ready' && current.status !== 'error') this.#scheduleOrphanCancel(repoId)
+      }
     }
+  }
+
+  #clearOrphanTimer(repoId: string): void {
+    const timer = this.#orphanTimers.get(repoId)
+    if (timer) {
+      clearTimeout(timer)
+      this.#orphanTimers.delete(repoId)
+    }
+  }
+
+  #scheduleOrphanCancel(repoId: string): void {
+    this.#clearOrphanTimer(repoId)
+    const timer = setTimeout(() => {
+      this.#orphanTimers.delete(repoId)
+      if ((this.#listeners.get(repoId)?.size ?? 0) > 0) return
+      const current = this.#entries.get(repoId)
+      if (!current || current.status === 'ready' || current.status === 'error') return
+      void this.cancel(repoId)
+    }, ORPHAN_CANCEL_MS)
+    timer.unref?.()
+    this.#orphanTimers.set(repoId, timer)
+  }
+
+  async #cleanup(repoId: string): Promise<void> {
+    const dir = this.repoDir(repoId)
+    await rm(dir, { recursive: true, force: true }).catch(() => undefined)
+    await rm(`${dir}.facts.json`, { force: true }).catch(() => undefined)
+  }
+
+  #launch(repoId: string): void {
+    const controller = new AbortController()
+    this.#controllers.set(repoId, controller)
+    const run = this.#run(repoId, controller.signal).finally(() => {
+      if (this.#controllers.get(repoId) === controller) {
+        this.#controllers.delete(repoId)
+        this.#runs.delete(repoId)
+      }
+    })
+    this.#runs.set(repoId, run)
   }
 
   async #adopt(repoId: string, parsed: ParsedRepo, dir: string): Promise<Entry | undefined> {
@@ -222,11 +318,12 @@ export class RepoStore {
     }
   }
 
-  async #run(repoId: string): Promise<void> {
+  async #run(repoId: string, signal: AbortSignal): Promise<void> {
     const entry = this.#entries.get(repoId)
     if (!entry) return
 
     const update = (patch: Partial<Entry>, event: RepoEvent): void => {
+      if (this.#entries.get(repoId) !== entry) return
       Object.assign(entry, patch)
       const listeners = this.#listeners.get(repoId)
       if (listeners) for (const listener of [...listeners]) listener(event)
@@ -247,7 +344,8 @@ export class RepoStore {
 
     try {
       await mkdir(join(entry.dir, '..'), { recursive: true })
-      const result = await cloneRepo(entry.parsed, entry.dir, onPhase)
+      const result = await cloneRepo(entry.parsed, entry.dir, onPhase, signal)
+      if (signal.aborted) throw new Error('aborted')
       update(
         { status: 'cloned', phase: 'cloned', ...result, percent: undefined },
         { type: 'phase', phase: 'cloned' },
@@ -257,7 +355,9 @@ export class RepoStore {
         url: entry.url,
         owner: entry.owner,
         name: entry.name,
-      })
+      }, { signal })
+      if (signal.aborted) throw new Error('aborted')
+      this.#clearOrphanTimer(repoId)
       update(
         {
           status: 'ready',
@@ -270,9 +370,11 @@ export class RepoStore {
         { type: 'done', repoId },
       )
     } catch (error) {
+      await this.#cleanup(repoId)
+      if (signal.aborted) return
       const appError = error instanceof AppError ? error : new AppError('NETWORK', error instanceof Error ? error.message : String(error))
       const body = { code: appError.code, message: appError.message, hint: appError.hint }
-      await rm(entry.dir, { recursive: true, force: true }).catch(() => undefined)
+      this.#clearOrphanTimer(repoId)
       update({ status: 'error', phase: 'error', error: body }, { type: 'error', error: body })
     }
   }

@@ -10,6 +10,7 @@ export interface GenerateOptions {
   timeoutMs?: number
   temperature?: number
   maxTokens?: number
+  signal?: AbortSignal
 }
 
 export class LlmError extends Error {
@@ -31,14 +32,15 @@ function endpoint(): { baseUrl: string; apiKey: string; model: string; timeoutMs
   return { baseUrl: cfg.baseUrl, apiKey: cfg.apiKey, model: cfg.model, timeoutMs: cfg.timeoutSeconds * 1000 }
 }
 
-async function postChat(body: unknown, timeoutMs: number): Promise<Response> {
+async function postChat(body: unknown, timeoutMs: number, signal?: AbortSignal): Promise<Response> {
   const { baseUrl, apiKey } = endpoint()
   try {
+    const timeout = AbortSignal.timeout(timeoutMs)
     return await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
     })
   } catch (error) {
     throw new RetryableError(error instanceof Error ? error.message : 'network failure')
@@ -49,7 +51,7 @@ async function completeOnce(messages: ChatMessage[], options: GenerateOptions): 
   const cfg = endpoint()
   const body: Record<string, unknown> = { model: cfg.model, messages, stream: false, max_tokens: options.maxTokens ?? 2048 }
   if (options.temperature !== undefined) body.temperature = options.temperature
-  const response = await postChat(body, options.timeoutMs ?? cfg.timeoutMs)
+  const response = await postChat(body, options.timeoutMs ?? cfg.timeoutMs, options.signal)
   if (!response.ok) {
     if (response.status >= 500 || response.status === 429) throw new RetryableError(`provider status ${response.status}`)
     if (response.status === 400) {
@@ -78,8 +80,10 @@ async function complete(messages: ChatMessage[], options: GenerateOptions): Prom
       return await completeOnce(messages, options)
     } catch (error) {
       lastError = error
+      if (options.signal?.aborted) break
       if (error instanceof RetryableError && attempt === 0) {
         await sleep(options.retryDelayMs ?? 400)
+        if (options.signal?.aborted) break
         continue
       }
       break

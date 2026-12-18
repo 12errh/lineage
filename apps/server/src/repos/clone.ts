@@ -52,14 +52,16 @@ function mapFailure(stderr: string, code: number | null): AppError {
   return new AppError('NETWORK', `clone exited ${code ?? 'unknown'}`)
 }
 
-export async function directorySize(path: string): Promise<number> {
+export async function directorySize(path: string, signal?: AbortSignal): Promise<number> {
   let total = 0
   const stack = [path]
   while (stack.length > 0) {
+    if (signal?.aborted) throw new Error('aborted')
     const current = stack.pop()
     if (!current) break
     const entries = await readdir(current, { withFileTypes: true })
     for (const entry of entries) {
+      if (signal?.aborted) throw new Error('aborted')
       const full = join(current, entry.name)
       if (entry.isDirectory()) stack.push(full)
       else if (entry.isFile()) total += (await stat(full)).size
@@ -76,7 +78,9 @@ export async function cloneRepo(
   parsed: ParsedRepo,
   dir: string,
   onPhase: (event: PhaseEvent) => void,
+  signal?: AbortSignal,
 ): Promise<CloneResult> {
+  if (signal?.aborted) throw new Error('aborted')
   await rm(dir, { recursive: true, force: true })
   onPhase({ phase: 'cloning' })
 
@@ -89,15 +93,34 @@ export async function cloneRepo(
     })
 
     let timer: NodeJS.Timeout | undefined
+    let settled = false
+    const onAbort = (): void => {
+      child.kill('SIGKILL')
+      finish(() => reject(new Error('aborted')))
+    }
+    const finish = (complete: () => void): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      complete()
+    }
+
+    signal?.addEventListener('abort', onAbort, { once: true })
+    if (signal?.aborted) {
+      onAbort()
+      return
+    }
     if (timeoutMs > 0) {
       timer = setTimeout(() => {
         child.kill('SIGKILL')
-        reject(new AppError('TOO_LARGE', `clone exceeded ${Math.round(timeoutMs / 1000)} s`))
+        finish(() => reject(new AppError('TOO_LARGE', `clone exceeded ${Math.round(timeoutMs / 1000)} s`)))
       }, timeoutMs)
     }
 
     child.stderr.setEncoding('utf8')
     child.stderr.on('data', (chunk: string) => {
+      if (settled) return
       stderr += chunk
       const matches = [...chunk.matchAll(/(\w[\w ]*?):\s+(\d+)%/g)]
       const last = matches.at(-1)
@@ -105,18 +128,18 @@ export async function cloneRepo(
     })
 
     child.on('error', (error) => {
-      clearTimeout(timer)
-      reject(
+      finish(() => reject(
         (error as NodeJS.ErrnoException).code === 'ENOENT'
           ? new AppError('GIT_MISSING')
           : new AppError('NETWORK', error.message),
-      )
+      ))
     })
 
     child.on('close', (code) => {
-      clearTimeout(timer)
-      if (code === 0) resolve()
-      else reject(mapFailure(stderr, code))
+      finish(() => {
+        if (code === 0) resolve()
+        else reject(mapFailure(stderr, code))
+      })
     })
   })
 
@@ -128,15 +151,17 @@ export async function cloneRepo(
   }
 
   try {
-    const sizeBytes = await directorySize(dir)
+    if (signal?.aborted) throw new Error('aborted')
+    const sizeBytes = await directorySize(dir, signal)
 
-    const defaultBranch = await execGit(['-C', dir, 'symbolic-ref', '--short', 'HEAD'])
-    const commitCount = Number(await execGit(['-C', dir, 'rev-list', '--count', '--all']))
+    const defaultBranch = await execGit(['-C', dir, 'symbolic-ref', '--short', 'HEAD'], { signal })
+    const commitCount = Number(await execGit(['-C', dir, 'rev-list', '--count', '--all'], { signal }))
     if (!Number.isFinite(commitCount) || commitCount === 0) throw new AppError('EMPTY')
 
     return { defaultBranch, sizeBytes, commitCount }
   } catch (error) {
     await rm(dir, { recursive: true, force: true })
+    if (signal?.aborted) throw new Error('aborted')
     if (error instanceof AppError) throw error
     throw new AppError('NOT_FOUND', error instanceof Error ? error.message : String(error))
   }

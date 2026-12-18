@@ -113,6 +113,21 @@ describe('POST /api/repos intake', () => {
     }
   })
 
+  it('lists the full canonical author roster for filtering', async () => {
+    const app = await buildApp()
+    const origin = await listen(app)
+    try {
+      const first = await app.inject({ method: 'POST', url: '/api/repos', payload: { url: repoPath } })
+      const { repoId } = first.json()
+      await collectEvents(`${origin}/api/repos/${repoId}/events`)
+      const authors = await app.inject({ method: 'GET', url: `/api/repos/${repoId}/authors` })
+      expect(authors.statusCode).toBe(200)
+      expect(authors.json()).toEqual({ repoId, authors: [{ name: 'Raswar Test', email: 'test@raswar.dev' }] })
+    } finally {
+      await app.close()
+    }
+  })
+
   it('replays done immediately for a ready repository', async () => {
     const app = await buildApp()
     const origin = await listen(app)

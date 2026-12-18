@@ -92,6 +92,16 @@ export interface AvatarsResponse {
   avatars: Record<string, string>
 }
 
+export interface AuthorRosterEntry {
+  name: string
+  email: string
+}
+
+export interface AuthorsResponse {
+  repoId: string
+  authors: AuthorRosterEntry[]
+}
+
 export interface CommitsResponse {
   repoId: string
   total: number
@@ -104,6 +114,7 @@ export interface CommitsResponse {
   refs: GraphRef[]
   defaultBranch: string
   headSha: string
+  oldestSha: string
 }
 
 export interface SearchHit {
@@ -247,6 +258,8 @@ export interface RangeSummaryResult {
   to: string
   count: number
   commits: RangeCommitSummary[]
+  commitsTruncated: boolean
+  mergeCount: number
   merges: RangeMerge[]
   authors: RangeAuthor[]
   themes: RangeTheme[]

@@ -10,6 +10,9 @@ const SINGLE_PASS_LIMIT = 40
 const CHUNK_SIZE = 20
 const PROMPT_FILES = 3
 const CITATION_LIMIT = 12
+const COMMIT_LIST_LIMIT = 500
+const MERGE_LIST_LIMIT = 50
+const MAX_PROGRESS_EVENTS = 20
 
 const REV_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/~^{}@-]{0,199}$/
 
@@ -60,13 +63,13 @@ function themeOf(commit: CommitFact): string {
   return Object.hasOwn(THEME_TITLES, type) ? type : 'other'
 }
 
-export async function resolveRev(dir: string, rev: string): Promise<string> {
+export async function resolveRev(dir: string, rev: string, signal?: AbortSignal): Promise<string> {
   const value = rev.trim()
   if (value === '' || !REV_PATTERN.test(value) || value.includes('..')) {
     throw new RangeError('RANGE_INVALID', rev)
   }
   try {
-    const out = await execGit(['-C', dir, 'rev-parse', '--verify', `${value}^{commit}`])
+    const out = await execGit(['-C', dir, 'rev-parse', '--verify', `${value}^{commit}`], { signal })
     const sha = out.trim().toLowerCase()
     if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('not a commit')
     return sha
@@ -75,23 +78,25 @@ export async function resolveRev(dir: string, rev: string): Promise<string> {
   }
 }
 
-async function isAncestor(dir: string, ancestor: string, descendant: string): Promise<boolean> {
+async function isAncestor(dir: string, ancestor: string, descendant: string, signal?: AbortSignal): Promise<boolean> {
   try {
-    await execGit(['-C', dir, 'merge-base', '--is-ancestor', ancestor, descendant])
+    await execGit(['-C', dir, 'merge-base', '--is-ancestor', ancestor, descendant], { signal })
     return true
   } catch {
+    if (signal?.aborted) throw new Error('aborted')
     return false
   }
 }
 
 /** Resolve two revs, prove the start is an ancestor, and keep only commits present in facts. */
-export async function resolveRange(dir: string, facts: Facts, fromRev: string, toRev: string): Promise<ResolvedRange> {
-  const from = await resolveRev(dir, fromRev)
-  const to = await resolveRev(dir, toRev)
+export async function resolveRange(dir: string, facts: Facts, fromRev: string, toRev: string, signal?: AbortSignal): Promise<ResolvedRange> {
+  const from = await resolveRev(dir, fromRev, signal)
+  const to = await resolveRev(dir, toRev, signal)
   if (from === to) throw new RangeError('RANGE_EMPTY')
-  if (!(await isAncestor(dir, from, to))) throw new RangeError('RANGE_NOT_ANCESTOR')
+  if (!(await isAncestor(dir, from, to, signal))) throw new RangeError('RANGE_NOT_ANCESTOR')
 
-  const raw = await execGit(['-C', dir, 'rev-list', '--topo-order', `${from}..${to}`])
+  const raw = await execGit(['-C', dir, 'rev-list', '--topo-order', `${from}..${to}`], { signal })
+  if (signal?.aborted) throw new Error('aborted')
   const bySha = new Map(facts.commits.map((commit) => [commit.sha, commit]))
   const commits = raw
     .split('\n')
@@ -107,6 +112,7 @@ interface Structured {
   themes: RangeTheme[]
   files: RangeFile[]
   merges: RangeMerge[]
+  mergeCount: number
   authors: RangeAuthor[]
   risk: string
 }
@@ -116,6 +122,7 @@ function structuredOf(commits: CommitFact[]): Structured {
   const churn = new Map<string, number>()
   const authorCounts = new Map<string, { author: RangeAuthor; count: number }>()
   const merges: RangeMerge[] = []
+  let mergeCount = 0
 
   for (const commit of commits) {
     const key = themeOf(commit)
@@ -131,7 +138,10 @@ function structuredOf(commits: CommitFact[]): Structured {
     if (known) known.count += 1
     else authorCounts.set(commit.author.email, { author: { name: commit.author.name, email: commit.author.email }, count: 1 })
 
-    if (commit.isMerge) merges.push({ sha: commit.sha, subject: commit.subject })
+    if (commit.isMerge) {
+      mergeCount += 1
+      if (merges.length < MERGE_LIST_LIMIT) merges.push({ sha: commit.sha, subject: commit.subject })
+    }
   }
 
   const themes: RangeTheme[] = [...groups.entries()]
@@ -159,7 +169,7 @@ function structuredOf(commits: CommitFact[]): Structured {
       ? `Medium — the range edits shared code or build configuration (${shared.slice(0, 3).join(', ')}); re-run the integration tests before shipping.`
       : `Low — changes stay inside ${churn.size} file(s); no shared module or build configuration was edited.`
 
-  return { themes, files, merges, authors, risk }
+  return { themes, files, merges, mergeCount, authors, risk }
 }
 
 function heuristicText(from: string, to: string, commits: CommitFact[], structured: Structured, chunks: number): string {
@@ -170,9 +180,9 @@ function heuristicText(from: string, to: string, commits: CommitFact[], structur
   const files = structured.files.slice(0, 3).map((file) => `${file.path} (${file.churn})`).join(', ')
   const filePart = files === '' ? 'No file changes were recorded.' : `The most-touched files are ${files}.`
   const mergePart =
-    structured.merges.length === 0
+    structured.mergeCount === 0
       ? 'No merge commits are in the range.'
-      : `${structured.merges.length} merge commit(s) fold branch work into the history, including “${structured.merges[0]!.subject.slice(0, 72)}”.`
+      : `${structured.mergeCount} merge commit(s) fold branch work into the history, including “${structured.merges[0]!.subject.slice(0, 72)}”.`
   const passPart = chunks > 1 ? ` A range this large was read in ${chunks} passes of ${CHUNK_SIZE} commits.` : ''
   return `Between ${dates}, this range adds ${commits.length} commit(s) from ${structured.authors.length} author(s), clustered around ${themes}. ${filePart} ${mergePart}${passPart}`
 }
@@ -268,11 +278,11 @@ interface AiSummary {
   cached: boolean
 }
 
-async function askVerified(prompt: string, scope: FactScope): Promise<AiSummary | null> {
+async function askVerified(prompt: string, scope: FactScope, signal?: AbortSignal): Promise<AiSummary | null> {
   if (llmConfig().apiKey === '') return null
   try {
     const { value, cached } = await cachedJson(prompt, async () => {
-      const raw = await generateJson<unknown>(messagesFor(prompt), { temperature: 0.2 })
+      const raw = await generateJson<unknown>(messagesFor(prompt), { temperature: 0.2, signal })
       const checked = verifyAnswer(raw, scope, 'Summarize this commit range.')
       if (checked.citations.length === 0 || checked.answer.trim() === '') {
         throw new UnverifiedAnswer(checked.reason ?? 'no verified answer text')
@@ -281,48 +291,58 @@ async function askVerified(prompt: string, scope: FactScope): Promise<AiSummary 
     })
     return { answer: value, cached }
   } catch {
+    if (signal?.aborted) throw new Error('aborted')
     return null
   }
 }
 
 /** Map passes are intermediate prose: their citations are never shown, so plain text is enough. */
-async function askPartial(prompt: string): Promise<string | null> {
+async function askPartial(prompt: string, signal?: AbortSignal): Promise<string | null> {
   if (llmConfig().apiKey === '') return null
   try {
     const { value } = await cachedJson(`partial-v2\n${prompt}`, async () => {
-      const raw = await generateText(messagesFor(prompt), { temperature: 0.2 })
+      const raw = await generateText(messagesFor(prompt), { temperature: 0.2, signal })
       const text = raw.trim().replace(/^```(?:json|text)?\s*/i, '').replace(/\s*```$/, '').trim()
       if (text === '') throw new UnverifiedAnswer('empty_partial')
       return text
     })
     return value
   } catch {
+    if (signal?.aborted) throw new Error('aborted')
     return null
   }
 }
 
 export interface RangeSummaryOptions {
   onProgress?: (event: RangeProgress) => void
+  signal?: AbortSignal
 }
 
 export async function summarizeRange(range: ResolvedRange, options: RangeSummaryOptions = {}): Promise<RangeSummaryResult> {
   const { from, to, commits } = range
+  const signal = options.signal
   const mode = commits.length <= SINGLE_PASS_LIMIT ? 'single-pass' : 'map-reduce'
   const chunks = mode === 'single-pass' ? 1 : Math.ceil(commits.length / CHUNK_SIZE)
   const structured = structuredOf(commits)
-  const scope = scopeOf(commits)
+  const stride = Math.max(1, Math.ceil(chunks / MAX_PROGRESS_EVENTS))
 
   options.onProgress?.({ stage: 'verify', percent: 40, commits: commits.length })
   let ai: AiSummary | null = null
 
   if (mode === 'single-pass') {
-    ai = await askVerified(singlePrompt(commits), scope)
+    if (signal?.aborted) throw new Error('aborted')
+    ai = await askVerified(singlePrompt(commits), scopeOf(commits), signal)
   } else if (llmConfig().apiKey !== '') {
+    const scope = scopeOf(commits)
     const partials: string[] = []
     for (let index = 0; index < chunks; index += 1) {
+      if (signal?.aborted) throw new Error('aborted')
       const chunk = commits.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE)
-      const part = await askPartial(chunkPrompt(chunk, index + 1, chunks))
-      options.onProgress?.({ stage: 'chunk', percent: 40 + Math.round((index + 1) * 40 / chunks), index: index + 1, total: chunks })
+      const part = await askPartial(chunkPrompt(chunk, index + 1, chunks), signal)
+      if (signal?.aborted) throw new Error('aborted')
+      if ((index + 1) % stride === 0 || index === chunks - 1) {
+        options.onProgress?.({ stage: 'chunk', percent: 40 + Math.round((index + 1) * 40 / chunks), index: index + 1, total: chunks })
+      }
       if (!part) {
         partials.length = 0
         break
@@ -330,21 +350,28 @@ export async function summarizeRange(range: ResolvedRange, options: RangeSummary
       partials.push(part)
     }
     if (partials.length === chunks) {
+      if (signal?.aborted) throw new Error('aborted')
       options.onProgress?.({ stage: 'reduce', percent: 85, total: chunks })
-      ai = await askVerified(reducePrompt(partials, commits, structured), scope)
+      ai = await askVerified(reducePrompt(partials, commits, structured), scope, signal)
     }
   } else {
     for (let index = 0; index < chunks; index += 1) {
-      options.onProgress?.({ stage: 'chunk', percent: 40 + Math.round((index + 1) * 40 / chunks), index: index + 1, total: chunks })
+      if (signal?.aborted) throw new Error('aborted')
+      if ((index + 1) % stride === 0 || index === chunks - 1) {
+        options.onProgress?.({ stage: 'chunk', percent: 40 + Math.round((index + 1) * 40 / chunks), index: index + 1, total: chunks })
+      }
     }
   }
 
+  if (signal?.aborted) throw new Error('aborted')
   const text = ai?.answer.answer ?? heuristicText(from, to, commits, structured, chunks)
   return {
     from,
     to,
     count: commits.length,
-    commits: commits.map((commit) => ({ sha: commit.sha, subject: commit.subject, isMerge: commit.isMerge })),
+    commits: commits.slice(0, COMMIT_LIST_LIMIT).map((commit) => ({ sha: commit.sha, subject: commit.subject, isMerge: commit.isMerge })),
+    commitsTruncated: commits.length > COMMIT_LIST_LIMIT,
+    mergeCount: structured.mergeCount,
     merges: structured.merges,
     authors: structured.authors,
     themes: structured.themes,

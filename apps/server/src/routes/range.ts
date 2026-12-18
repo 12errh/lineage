@@ -33,10 +33,18 @@ export async function rangeRoutes(app: FastifyInstance, options: { store: RepoSt
     const facts = await store.facts(request.params.id)
     if (!facts) return reject(reply, new AppError('NOT_READY'))
 
+    const controller = new AbortController()
+    const onClose = (): void => {
+      if (!reply.raw.writableEnded) controller.abort()
+    }
+    reply.raw.on('close', onClose)
+
     let range: ResolvedRange
     try {
-      range = await resolveRange(store.repoDir(request.params.id), facts, from, to)
+      range = await resolveRange(store.repoDir(request.params.id), facts, from, to, controller.signal)
     } catch (error) {
+      reply.raw.off('close', onClose)
+      if (controller.signal.aborted) return reply
       if (error instanceof RangeError) return reject(reply, new AppError(error.code))
       return reject(reply, new AppError('INTERNAL'))
     }
@@ -50,6 +58,7 @@ export async function rangeRoutes(app: FastifyInstance, options: { store: RepoSt
     })
 
     const send = (event: string, data: unknown): void => {
+      if (reply.raw.writableEnded || reply.raw.destroyed) return
       reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
     }
 
@@ -57,12 +66,14 @@ export async function rangeRoutes(app: FastifyInstance, options: { store: RepoSt
       send('progress', { stage: 'facts', percent: 10, commits: range.commits.length })
       const summary = await summarizeRange(range, {
         onProgress: (event) => send('progress', event),
+        signal: controller.signal,
       })
-      send('final', summary)
+      if (!controller.signal.aborted) send('final', summary)
     } catch {
-      send('error', { code: 'INTERNAL', message: 'The range summary failed unexpectedly.' })
+      if (!controller.signal.aborted) send('error', { code: 'INTERNAL', message: 'The range summary failed unexpectedly.' })
     } finally {
-      reply.raw.end()
+      reply.raw.off('close', onClose)
+      if (!reply.raw.writableEnded && !reply.raw.destroyed) reply.raw.end()
     }
     return reply
   })

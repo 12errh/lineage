@@ -6,6 +6,8 @@ import type { CommitsResponse, RangeSummaryResult } from '@raswar/shared'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { buildApp } from '../src/app'
 import { resetLlmOverride } from '../src/config'
+import { summarizeRange } from '../src/core/range'
+import type { CommitFact } from '../src/core/gitFacts'
 import { makeLinearRepo, makeMergeRepo } from './fixtures/makeRepo'
 
 interface SseEvent {
@@ -233,6 +235,48 @@ describe('POST /api/repos/:id/explain/range', () => {
     const unknown = await summarize(repoId, { from: 'nope', to: mergeSha.M! })
     expect(unknown.status).toBe(400)
     expect(JSON.parse(unknown.text).error.code).toBe('RANGE_INVALID')
+  })
+
+  it('stops summarizing when the client aborts', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const commits: CommitFact[] = [{
+      sha: 'a'.repeat(40),
+      parents: [],
+      isMerge: false,
+      author: { name: 'Raswar Test', email: 'test@raswar.dev' },
+      date: '2024-01-01T00:00:00Z',
+      subject: 'A: step',
+      body: '',
+      files: [{ path: 'a.txt', additions: 1, deletions: 0, status: 'A' }],
+      stats: { files: 1, additions: 1, deletions: 0 },
+    }]
+    await expect(summarizeRange({ from: commits[0]!.sha, to: commits[0]!.sha, commits }, { signal: controller.signal })).rejects.toThrow(/abort/i)
+  })
+
+  it('caps embedded merge and commit lists while keeping full counts for deep ranges', async () => {
+    const commits: CommitFact[] = Array.from({ length: 620 }, (_, index) => ({
+      sha: index.toString(16).padStart(40, '0'),
+      parents: index === 0 ? [] : [(index - 1).toString(16).padStart(40, '0')],
+      isMerge: index % 10 === 0,
+      author: { name: 'Raswar Test', email: 'test@raswar.dev' },
+      date: '2024-01-01T00:00:00Z',
+      subject: `${index}: step`,
+      body: '',
+      files: [{ path: 'file.txt', additions: 1, deletions: 0, status: 'M' }],
+      stats: { files: 1, additions: 1, deletions: 0 },
+    }))
+    const progress: Array<{ stage: string }> = []
+    const final = await summarizeRange(
+      { from: commits.at(-1)!.sha, to: commits[0]!.sha, commits },
+      { onProgress: (event) => progress.push(event) },
+    )
+    expect(final.count).toBe(620)
+    expect(final.commits).toHaveLength(500)
+    expect(final.commitsTruncated).toBe(true)
+    expect(final.mergeCount).toBe(62)
+    expect(final.merges).toHaveLength(50)
+    expect(progress.filter((event) => event.stage === 'chunk').length).toBeLessThanOrEqual(20)
   })
 
   it('returns 404 for an unknown repository', async () => {

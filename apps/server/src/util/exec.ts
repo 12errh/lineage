@@ -69,6 +69,7 @@ export interface ExecOptions {
   cwd?: string
   timeoutMs?: number
   maxBuffer?: number
+  signal?: AbortSignal
 }
 
 /** Every git process in the app goes through this one limiter. */
@@ -80,9 +81,13 @@ const gitLimiter = createLimiter(4)
  */
 export function execGit(args: string[], options: ExecOptions = {}): Promise<string> {
   const cfg = config()
-  const { cwd, timeoutMs = cfg.gitTimeoutMs, maxBuffer = cfg.gitMaxBufferBytes } = options
+  const { cwd, timeoutMs = cfg.gitTimeoutMs, maxBuffer = cfg.gitMaxBufferBytes, signal } = options
+  if (signal?.aborted) {
+    return Promise.reject(new ExecError('git command aborted', 'ABORT_ERR', 'aborted'))
+  }
 
   return gitLimiter.run(() => {
+    if (signal?.aborted) return Promise.reject(new ExecError('git command aborted', 'ABORT_ERR', 'aborted'))
     const { promise, resolve, reject } = Promise.withResolvers<string>()
     execFile(
       'git',
@@ -90,16 +95,21 @@ export function execGit(args: string[], options: ExecOptions = {}): Promise<stri
       {
         ...(cwd ? { cwd } : {}),
         ...(timeoutMs > 0 ? { timeout: timeoutMs } : {}),
+        ...(signal ? { signal } : {}),
         maxBuffer,
         encoding: 'utf8',
         env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
       },
       (error, stdout, stderr) => {
         if (error) {
-          const code =
-            typeof (error as NodeJS.ErrnoException).code === 'string' ? String((error as NodeJS.ErrnoException).code) : 'EGIT'
+          const aborted = signal?.aborted || (error as NodeJS.ErrnoException).code === 'ABORT_ERR'
+          const code = aborted
+            ? 'ABORT_ERR'
+            : typeof (error as NodeJS.ErrnoException).code === 'string'
+              ? String((error as NodeJS.ErrnoException).code)
+              : 'EGIT'
           const detail = (stderr || error.message || '').trim()
-          reject(new ExecError(`git ${args.join(' ')} failed: ${detail || code}`, code, detail))
+          reject(new ExecError(`git ${args.join(' ')} ${aborted ? 'aborted' : 'failed'}: ${detail || code}`, code, detail))
           return
         }
         resolve(String(stdout).trim())

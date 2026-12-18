@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply } from 'fastify'
+import type { AuthorsResponse } from '@raswar/shared'
 import { AppError, errorBody } from '../errors'
 import { parseRepoInput } from '../repos/url'
 import type { RepoStore } from '../repos/store'
@@ -33,6 +34,25 @@ export async function repoRoutes(app: FastifyInstance, options: { store: RepoSto
       return reply.code(error.status).send(errorBody(error))
     }
     return snapshot
+  })
+
+  app.post<{ Params: RepoParams }>('/api/repos/:id/cancel', async (request, reply) => {
+    if (!store.get(request.params.id)) {
+      const error = notFound(request.params.id)
+      return reply.code(error.status).send(errorBody(error))
+    }
+    return { cancelled: await store.cancel(request.params.id) }
+  })
+
+  app.get<{ Params: RepoParams }>('/api/repos/:id/authors', async (request, reply) => {
+    const snapshot = store.get(request.params.id)
+    if (!snapshot) {
+      const error = notFound(request.params.id)
+      return reply.code(error.status).send(errorBody(error))
+    }
+    if (snapshot.status !== 'ready') return reply.code(409).send(errorBody(new AppError('NOT_READY')))
+    const body: AuthorsResponse = { repoId: request.params.id, authors: await store.authorList(request.params.id) }
+    return body
   })
 
   app.get<{ Params: RepoParams }>('/api/repos/:id/events', (request, reply: FastifyReply) => {

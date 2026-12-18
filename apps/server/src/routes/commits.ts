@@ -121,6 +121,7 @@ export async function commitRoutes(app: FastifyInstance, options: { store: RepoS
       laneCount: layout.laneCount,
       defaultBranch: facts.repo.defaultBranch,
       headSha: facts.repo.headSha,
+      oldestSha: filtered.at(-1) ?? '',
       rows: pageRows.map((row) => {
         const commit = bySha.get(row.sha)
         if (!commit) throw new Error(`facts and layout disagree on ${row.sha}`)
