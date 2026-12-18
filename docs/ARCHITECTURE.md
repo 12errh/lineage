@@ -102,9 +102,11 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 | PUT | `/api/settings/llm` | `{baseUrl, model, apiKey?}` — memory-only override, never written to disk |
 | GET | `/api/settings/llm/models` | Live model ids from the configured provider |
 | POST | `/api/repos` | `{url}` → `{repoId, cached}`; starts a clone, or returns the existing id without cloning |
+| POST | `/api/repos/:id/cancel` | Abort an in-progress clone/facts run (`AbortSignal`), kill git children, remove the partial cache; `{cancelled}` |
 | GET | `/api/repos/:id/events` | SSE: `phase`, `percent`, `done`, `error`; a ready repo replays `done` immediately |
 | GET | `/api/repos/:id` | summary + status; `commitCount` counts the default branch, `totalCommits`/`branchCount` count all refs |
-| GET | `/api/repos/:id/commits` | `branch, author, since, until, path, q, limit, offset` → nodes + lanes; full history by default, `limit` + `offset` page it with stable global lanes |
+| GET | `/api/repos/:id/authors` | canonical author roster (name, email) from facts, ordered by commit count |
+| GET | `/api/repos/:id/commits` | `branch, author, since, until, path, q, limit, offset` → nodes + lanes + `oldestSha`; full history by default, `limit` + `offset` page it with stable global lanes |
 | GET | `/api/repos/:id/commits/:sha` | detail + file list |
 | GET | `/api/repos/:id/commits/:sha/diff` | `?path=` → patch (max 400 lines, `truncated: true`) |
 | GET | `/api/repos/:id/modules` | graph + externals |
@@ -113,7 +115,7 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 | GET | `/api/repos/:id/avatars` | git author name/email → GitHub avatar URL; best-effort, cached, initials fallback |
 | GET | `/api/repos/:id/search` | `?q=&limit=` → ranked commits (subject > author > paths); default 20 |
 | POST | `/api/repos/:id/explain/commit` | `{sha}` → SSE progress events → final `{text, citations, mode, confidence, cached}` |
-| POST | `/api/repos/:id/explain/range` | `{from,to}` → SSE progress → summary |
+| POST | `/api/repos/:id/explain/range` | `{from,to}` → SSE progress → summary; client disconnect aborts resolve/map-reduce; embedded lists capped (500 commits, 50 merges) with full counts |
 | POST | `/api/repos/:id/chat` | `{question, scope}` → `{answer, citations, insufficient}` |
 
 Avatars come from the public GitHub commits API (≤5 pages of 100), keyed by the git author name and email, resolved once per repo. A rate limit, timeout or unlinked commit returns `{}`; the UI keeps its initials.
@@ -231,6 +233,8 @@ The route emits progress events, then a single final. A missing key or provider 
 | Diff per commit | lazy, per file, on demand |
 | LLM | disk cache keyed by `sha256(model|prompt)`; SSE progress while the provider works; deterministic heuristic when it is unavailable |
 | Rendering | no commit cap; every matching commit is reachable. The UI pages requests (500 rows), virtualizes rows/SVG edges, and reports partial pages via `truncated`/`offset` |
+| Range summary | map-reduce progress is throttled; client abort stops further LLM calls; embedded lists capped with total counts preserved |
+| Filters | web loads all branch refs and the full canonical author roster independently of the 500-commit page; citations/search hits outside loaded pages resolve through `/commits/:sha` |
 
 ## Security
 
@@ -246,7 +250,7 @@ The route emits progress events, then a single final. A missing key or provider 
 |---|---|
 | No `git` binary | Health check fails; clone returns `GIT_MISSING` with install hint |
 | Private / 404 repo | `PRIVATE` / `NOT_FOUND`, no retry loop |
-| Clone hangs | If `CLONE_TIMEOUT_MS` is set, killed at that limit → `TOO_LARGE` with the reason; disabled by default |
+| Clone hangs / user cancels | `POST /cancel` or a disconnected SSE listener aborts the clone/facts `AbortSignal`, kills git children, cleans the cache; the next URL can start immediately |
 | LLM down / no key | Deterministic explanation, labelled `heuristic`; chat answers "AI is unavailable" plus the deterministic facts it *can* state |
 | Evaluation supplies different LLM access | Enter base URL, model and key in Settings (memory only); nothing else changes. No key ⇒ heuristic paths |
 | LLM returns prose, not JSON | One repair retry ("return JSON only"), then heuristic fallback |

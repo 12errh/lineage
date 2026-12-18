@@ -50,7 +50,7 @@ A developer joining a team has days, not weeks, to become useful in a repository
 | | Feature | What you get |
 |---|---|---|
 | **01** | **Commit graph** | A real DAG from `git log` across all branches: lanes, merge parents and converging edges, ref labels, selection and keyboard navigation (`j` / `k`). Large histories load in pages of 500 and render through a virtualized list, so every commit stays reachable without freezing the UI. |
-| **02** | **Filters and search** | Branch, author, path and date filters; full-text commit search; a command palette (`⌘K`) that jumps to commits and authors. |
+| **02** | **Filters and search** | Branch (including remote branches), full author roster, path and 30d/7d date filters; full-text commit search; a command palette (`⌘K`) that jumps to commits and authors. |
 | **03** | **Change explanations** | Streamed, plain-English explanations for a commit or a whole range. Every sentence is grounded in the diff and message; the verifier drops invented SHAs. Falls back to deterministic `heuristic` mode with no key. |
 | **04** | **Module map** | Import-derived modules for JS/TS, Python and Java. Each edge carries `file:line` evidence; direction and blast radius are one toggle away. Cycles and unsupported languages are shown, not hidden. |
 | **05** | **Chat with citations** | Ask about a commit, range, module or the whole repository. Answers link to the commits and files they used. When the evidence is insufficient, Lineage says so instead of inventing. |
@@ -126,6 +126,8 @@ Every AI answer passes a citation verifier before it reaches the UI. A citation 
 ## Scale and limits
 
 - **No repository-size or commit-count cap.** Every commit from every branch is parsed and accessible. The web client fetches history in pages of 500 (`limit` + `offset`) and virtualizes the commit list and SVG graph, so large histories stay responsive. The API returns the full filtered history by default; pass `limit` and `offset` to page it.
+- **Analysis is cancellable.** The landing page exposes **Cancel** during clone/facts extraction; reloading the page also cancels the in-flight clone, and the server reaps orphaned analyses when their SSE listener disconnects. Git children are killed through `AbortSignal` and partial cache directories are removed, so the next URL starts immediately.
+- **Range summaries scale.** SSE progress is throttled for deep ranges, closing the dialog aborts the server work, and the embedded commit/merge lists are capped at 500/50 with full `count`/`mergeCount` and `commitsTruncated` preserved.
 - **Timeouts are off by default.** Set `CLONE_TIMEOUT_MS` / `GIT_TIMEOUT_MS` in `.env` only if you want a guard; `GIT_MAX_BUFFER_MB` raises the stdout buffer for very large histories.
 - **Import analysis** covers JavaScript/TypeScript, Python and Java. Other languages degrade to folder structure with a visible "unsupported" note. The module map describes the **default branch** only.
 - **AI limits are intentional and disclosed:** long diffs are truncated with a "not analysed" note, and prompt evidence packs are bounded. Chat and explanations prefer "not enough information" to a guessed citation.
@@ -138,9 +140,11 @@ All routes live under `/api`. Errors use `{ error: { code, message, hint } }`.
 |---|---|---|
 | GET | `/api/health` | Node, git version, LLM status and cache directory. |
 | POST | `/api/repos` | `{ url }` → `{ repoId, cached }`; starts a clone or returns the cached id. |
+| POST | `/api/repos/:id/cancel` | Aborts an in-progress clone/facts run, kills git children, and removes the partial cache. |
 | GET | `/api/repos/:id/events` | SSE progress: `phase`, `percent`, `done`, `error`. |
 | GET | `/api/repos/:id` | Repository snapshot, commit/branch counts and status. |
-| GET | `/api/repos/:id/commits` | Graph rows, lanes, refs; filters `q, branch, author, path, since, until`; paging `limit, offset`. |
+| GET | `/api/repos/:id/authors` | Canonical author roster (name, email) for the filter and palette. |
+| GET | `/api/repos/:id/commits` | Graph rows, lanes, refs, `oldestSha`; filters `q, branch, author, path, since, until`; paging `limit, offset`. |
 | GET | `/api/repos/:id/commits/:sha` | Commit detail with file list. |
 | GET | `/api/repos/:id/commits/:sha/diff?path=` | Lazy unified patch for one file. |
 | GET | `/api/repos/:id/search?q=` | Ranked commit search. |
@@ -149,7 +153,7 @@ All routes live under `/api`. Errors use `{ error: { code, message, hint } }`.
 | GET | `/api/repos/:id/insights` | Hotspots, co-change pairs and learning path. |
 | GET | `/api/repos/:id/avatars` | Best-effort GitHub avatar lookup. |
 | POST | `/api/repos/:id/explain/commit` | SSE commit explanation. |
-| POST | `/api/repos/:id/explain/range` | SSE range summary. |
+| POST | `/api/repos/:id/explain/range` | SSE range summary; `commits` capped at 500 (`commitsTruncated`), `merges` capped at 50 with full `mergeCount`. |
 | POST | `/api/repos/:id/chat` | Scoped or global cited chat. |
 | PUT / DELETE | `/api/settings/llm` | Apply or reset runtime LLM settings. |
 | GET | `/api/settings/llm/models` | Live model ids from the configured provider. |
