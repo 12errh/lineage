@@ -67,6 +67,7 @@ export async function rangeRoutes(app: FastifyInstance, options: { store: RepoSt
       const summary = await summarizeRange(range, {
         onProgress: (event) => send('progress', event),
         signal: controller.signal,
+        filesAvailable: !store.isMetaOnly(request.params.id),
       })
       if (!controller.signal.aborted) send('final', summary)
     } catch {

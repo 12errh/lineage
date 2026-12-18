@@ -43,7 +43,7 @@ function readDay(value: string, name: string): string {
   return value
 }
 
-function filterOrder(facts: Facts, query: CommitsQuery): string[] {
+function filterOrder(facts: Facts, query: CommitsQuery, pathShas?: Set<string>): string[] {
   const bySha = new Map(facts.commits.map((commit) => [commit.sha, commit]))
 
   let reachable: Set<string> | undefined
@@ -74,7 +74,11 @@ function filterOrder(facts: Facts, query: CommitsQuery): string[] {
     if (!commit) return false
     if (reachable && !reachable.has(sha)) return false
     if (author && commit.author.name.toLowerCase() !== author && commit.author.email.toLowerCase() !== author) return false
-    if (path && !commit.files.some((file) => file.path.toLowerCase().includes(path))) return false
+    if (path && pathShas) {
+      if (!pathShas.has(sha)) return false
+    } else if (path && !commit.files.some((file) => file.path.toLowerCase().includes(path))) {
+      return false
+    }
     const day = commit.date.slice(0, 10)
     if (since && day < since) return false
     if (until && day > until) return false
@@ -99,7 +103,23 @@ export async function commitRoutes(app: FastifyInstance, options: { store: RepoS
     const facts = await store.facts(request.params.id)
     if (!facts) return reject(reply, new AppError('NOT_READY'))
 
-    const filtered = filterOrder(facts, request.query)
+    const metaOnly = store.isMetaOnly(request.params.id)
+    const rawPath = request.query.path?.trim()
+    const controller = new AbortController()
+    const onClose = (): void => {
+      if (!reply.raw.writableEnded) controller.abort()
+    }
+    reply.raw.on('close', onClose)
+    let pathShas: Set<string> | undefined
+    try {
+      pathShas = metaOnly && rawPath ? await store.pathMatches(request.params.id, rawPath, controller.signal) : undefined
+    } catch (error) {
+      reply.raw.off('close', onClose)
+      if (controller.signal.aborted) return reply
+      throw error
+    }
+    reply.raw.off('close', onClose)
+    const filtered = filterOrder(facts, request.query, pathShas)
     const requestedOffset = request.query.offset === undefined ? 0 : Number(request.query.offset)
     const offset = Number.isFinite(requestedOffset) && requestedOffset > 0 ? Math.trunc(requestedOffset) : 0
     const requestedLimit = request.query.limit === undefined ? undefined : Number(request.query.limit)
@@ -134,10 +154,12 @@ export async function commitRoutes(app: FastifyInstance, options: { store: RepoS
           date: commit.date,
           isMerge: commit.isMerge,
           stats: commit.stats,
+          ...(metaOnly ? { statsAvailable: false } : {}),
         }
       }),
       edges: pageEdges.map((edge) => ({ ...edge })),
       refs: facts.branches.map((branch) => ({ name: branch.name, tipSha: branch.tipSha, isRemote: branch.isRemote })),
+      shallow: snapshot.shallow === true,
     }
 
     return response
@@ -148,7 +170,8 @@ export async function commitRoutes(app: FastifyInstance, options: { store: RepoS
     const facts = await store.facts(request.params.id)
     if (!facts) return reject(reply, new AppError('NOT_READY'))
 
-    const commit = facts.commits.find((candidate) => candidate.sha === request.params.sha)
+    const commit = await store.commitFact(request.params.id, request.params.sha)
+      ?? facts.commits.find((candidate) => candidate.sha === request.params.sha)
     if (!commit) return reject(reply, new AppError('COMMIT_NOT_FOUND', request.params.sha))
 
     const detail: CommitDetail = {
@@ -171,7 +194,8 @@ export async function commitRoutes(app: FastifyInstance, options: { store: RepoS
       const facts = await store.facts(request.params.id)
       if (!facts) return reject(reply, new AppError('NOT_READY'))
 
-      const commit = facts.commits.find((candidate) => candidate.sha === request.params.sha)
+      const commit = await store.commitFact(request.params.id, request.params.sha)
+        ?? facts.commits.find((candidate) => candidate.sha === request.params.sha)
       if (!commit) return reject(reply, new AppError('COMMIT_NOT_FOUND', request.params.sha))
 
       const path = request.query.path

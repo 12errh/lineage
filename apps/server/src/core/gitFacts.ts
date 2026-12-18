@@ -191,6 +191,40 @@ async function readBranches(dir: string, signal?: AbortSignal): Promise<BranchFa
   return branches
 }
 
+/**
+ * Metadata-only facts for large histories. Reads one `git log` pass with no
+ * numstat/raw diff stream, so memory stays bounded by commit metadata rather
+ * than by every file changed in the repository's history.
+ */
+export async function buildMetaFacts(
+  input: FactsInput,
+  { signal }: { signal?: AbortSignal } = {},
+): Promise<Facts> {
+  const { dir, url, owner, name } = input
+  const headSha = await readHeadSha(dir, signal)
+  const defaultBranch = (await execGit(['-C', dir, 'symbolic-ref', '--short', 'HEAD'], { signal })).trim()
+  const logOut = await execGit([
+    '-C',
+    dir,
+    'log',
+    '--all',
+    '--topo-order',
+    '--date-order',
+    '--date=iso-strict',
+    '--format=%x1e%H%x1f%P%x1f%an%x1f%ae%x1f%cI%x1f%s',
+  ], { signal })
+  if (signal?.aborted) throw new Error('aborted')
+  const commits = parseCommitLog(logOut)
+  canonicalizeAuthors(commits)
+  return {
+    version: VERSION,
+    repo: { url, owner, name, defaultBranch, headSha: headSha.trim() },
+    branches: await readBranches(dir, signal),
+    commits,
+    order: commits.map((commit) => commit.sha),
+  }
+}
+
 export async function buildFacts(
   input: FactsInput,
   { cache = true, signal }: { cache?: boolean; signal?: AbortSignal } = {},

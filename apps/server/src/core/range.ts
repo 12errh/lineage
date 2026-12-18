@@ -13,6 +13,7 @@ const CITATION_LIMIT = 12
 const COMMIT_LIST_LIMIT = 500
 const MERGE_LIST_LIMIT = 50
 const MAX_PROGRESS_EVENTS = 20
+const MAX_AI_CHUNKS = 40
 
 const REV_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/~^{}@-]{0,199}$/
 
@@ -117,7 +118,7 @@ interface Structured {
   risk: string
 }
 
-function structuredOf(commits: CommitFact[]): Structured {
+function structuredOf(commits: CommitFact[], filesAvailable = true): Structured {
   const groups = new Map<string, { count: number; files: Set<string>; example: string }>()
   const churn = new Map<string, number>()
   const authorCounts = new Map<string, { author: RangeAuthor; count: number }>()
@@ -148,7 +149,9 @@ function structuredOf(commits: CommitFact[]): Structured {
     .map(([key, group]) => ({
       title: THEME_TITLES[key] ?? THEME_TITLES.other!,
       count: group.count,
-      detail: `${group.files.size} file(s) · e.g. “${group.example.slice(0, 64)}”`,
+      detail: filesAvailable
+        ? `${group.files.size} file(s) · e.g. “${group.example.slice(0, 64)}”`
+        : `e.g. “${group.example.slice(0, 64)}”`,
     }))
     .sort((a, b) => b.count - a.count || a.title.localeCompare(b.title))
 
@@ -172,25 +175,36 @@ function structuredOf(commits: CommitFact[]): Structured {
   return { themes, files, merges, mergeCount, authors, risk }
 }
 
-function heuristicText(from: string, to: string, commits: CommitFact[], structured: Structured, chunks: number): string {
+function heuristicText(
+  from: string,
+  to: string,
+  commits: CommitFact[],
+  structured: Structured,
+  chunks: number,
+  filesAvailable: boolean,
+): string {
   const first = commits.at(-1)
   const last = commits[0]
   const dates = first && last ? `${first.date.slice(0, 10)} to ${last.date.slice(0, 10)}` : `${from.slice(0, 7)} to ${to.slice(0, 7)}`
   const themes = structured.themes.slice(0, 3).map((theme) => `${theme.title.toLowerCase()} (${theme.count})`).join(', ')
   const files = structured.files.slice(0, 3).map((file) => `${file.path} (${file.churn})`).join(', ')
-  const filePart = files === '' ? 'No file changes were recorded.' : `The most-touched files are ${files}.`
+  const filePart = !filesAvailable
+    ? 'File-level churn is not computed for this large/partial history view.'
+    : files === ''
+      ? 'No file changes were recorded.'
+      : `The most-touched files are ${files}.`
   const mergePart =
     structured.mergeCount === 0
       ? 'No merge commits are in the range.'
       : `${structured.mergeCount} merge commit(s) fold branch work into the history, including “${structured.merges[0]!.subject.slice(0, 72)}”.`
-  const passPart = chunks > 1 ? ` A range this large was read in ${chunks} passes of ${CHUNK_SIZE} commits.` : ''
+  const passPart = filesAvailable && chunks > 1 && chunks <= MAX_AI_CHUNKS ? ` A range this large was read in ${chunks} passes of ${CHUNK_SIZE} commits.` : ''
   return `Between ${dates}, this range adds ${commits.length} commit(s) from ${structured.authors.length} author(s), clustered around ${themes}. ${filePart} ${mergePart}${passPart}`
 }
 
-function heuristicCitations(commits: CommitFact[], structured: Structured): Array<{ sha: string; files: string[] }> {
+function heuristicCitations(commits: CommitFact[], structured: Structured, filesAvailable: boolean): Array<{ sha: string; files: string[] }> {
   const citations: Array<{ sha: string; files: string[] }> = []
   const add = (commit: CommitFact): void => {
-    if (citations.length >= CITATION_LIMIT || commit.files.length === 0) return
+    if (citations.length >= CITATION_LIMIT || (filesAvailable && commit.files.length === 0)) return
     if (citations.some((citation) => citation.sha === commit.sha)) return
     citations.push({ sha: commit.sha, files: commit.files.map((file) => file.path) })
   }
@@ -316,23 +330,27 @@ async function askPartial(prompt: string, signal?: AbortSignal): Promise<string 
 export interface RangeSummaryOptions {
   onProgress?: (event: RangeProgress) => void
   signal?: AbortSignal
+  /** False when commits come from metadata-only mode and carry no file lists. */
+  filesAvailable?: boolean
 }
 
 export async function summarizeRange(range: ResolvedRange, options: RangeSummaryOptions = {}): Promise<RangeSummaryResult> {
   const { from, to, commits } = range
   const signal = options.signal
+  const filesAvailable = options.filesAvailable ?? commits.some((commit) => commit.files.length > 0)
   const mode = commits.length <= SINGLE_PASS_LIMIT ? 'single-pass' : 'map-reduce'
   const chunks = mode === 'single-pass' ? 1 : Math.ceil(commits.length / CHUNK_SIZE)
-  const structured = structuredOf(commits)
+  const structured = structuredOf(commits, filesAvailable)
   const stride = Math.max(1, Math.ceil(chunks / MAX_PROGRESS_EVENTS))
+  const canUseAi = llmConfig().apiKey !== '' && filesAvailable && chunks <= MAX_AI_CHUNKS
 
   options.onProgress?.({ stage: 'verify', percent: 40, commits: commits.length })
   let ai: AiSummary | null = null
 
   if (mode === 'single-pass') {
     if (signal?.aborted) throw new Error('aborted')
-    ai = await askVerified(singlePrompt(commits), scopeOf(commits), signal)
-  } else if (llmConfig().apiKey !== '') {
+    if (canUseAi) ai = await askVerified(singlePrompt(commits), scopeOf(commits), signal)
+  } else if (canUseAi) {
     const scope = scopeOf(commits)
     const partials: string[] = []
     for (let index = 0; index < chunks; index += 1) {
@@ -364,7 +382,7 @@ export async function summarizeRange(range: ResolvedRange, options: RangeSummary
   }
 
   if (signal?.aborted) throw new Error('aborted')
-  const text = ai?.answer.answer ?? heuristicText(from, to, commits, structured, chunks)
+  const text = ai?.answer.answer ?? heuristicText(from, to, commits, structured, chunks, filesAvailable)
   return {
     from,
     to,
@@ -376,9 +394,11 @@ export async function summarizeRange(range: ResolvedRange, options: RangeSummary
     authors: structured.authors,
     themes: structured.themes,
     files: structured.files,
-    risk: structured.risk,
+    risk: filesAvailable
+      ? structured.risk
+      : 'Not assessed — file-level churn is unavailable in this large/partial history view.',
     text,
-    citations: ai?.answer.citations ?? heuristicCitations(commits, structured),
+    citations: ai?.answer.citations ?? heuristicCitations(commits, structured, filesAvailable),
     mode,
     chunks,
     aiMode: ai ? 'ai' : 'heuristic',

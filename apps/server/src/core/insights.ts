@@ -83,16 +83,23 @@ export function findCoChanges(commits: CommitFact[], minimum = MIN_CO_EDITS, lim
 }
 
 /** Deterministic reading order: entry points (no importers) first, then their dependencies. */
-export function learningPath(modules: ModuleInfo[], edges: ModuleEdge[], commits: CommitFact[]): LearningStep[] {
+export function learningPath(
+  modules: ModuleInfo[],
+  edges: ModuleEdge[],
+  commits: CommitFact[],
+  precomputedChurn?: Map<string, number>,
+): LearningStep[] {
   const fileModule = new Map<string, string>()
   for (const module of modules) for (const file of module.files) fileModule.set(file, module.id)
 
-  const churn = new Map<string, number>()
-  for (const commit of commits) {
-    if (commit.isMerge) continue
-    for (const file of commit.files) {
-      const id = fileModule.get(file.path)
-      if (id) churn.set(id, (churn.get(id) ?? 0) + file.additions + file.deletions)
+  const churn = precomputedChurn ?? new Map<string, number>()
+  if (!precomputedChurn) {
+    for (const commit of commits) {
+      if (commit.isMerge) continue
+      for (const file of commit.files) {
+        const id = fileModule.get(file.path)
+        if (id) churn.set(id, (churn.get(id) ?? 0) + file.additions + file.deletions)
+      }
     }
   }
 

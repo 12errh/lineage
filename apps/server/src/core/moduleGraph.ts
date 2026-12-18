@@ -1,6 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { extname, join, posix } from 'node:path'
 import type { ExternalPackage, ModuleEdge, ModuleEvidence, ModuleGraph, ModuleInfo, UnsupportedLanguage } from '@raswar/shared'
+import { listTreeFiles } from './gitBacked'
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'vendor', '.venv', 'venv', '__pycache__', 'target', 'coverage', '.next', 'out', '.git'])
 const JS_EXTS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'])
@@ -151,9 +152,28 @@ function lineOf(contents: Map<string, string>, file: string, spec: string): numb
   return 1
 }
 
-async function jsImports(files: SourceFile[], root: string, aliases: AliasRule[], jsFiles: Set<string>, contents: Map<string, string>): Promise<ImportUse[]> {
+function regexJsImports(files: SourceFile[], contents: Map<string, string>): ImportUse[] {
+  const uses: ImportUse[] = []
+  for (const file of files) {
+    if (!JS_EXTS.has(file.ext)) continue
+    const text = contents.get(file.path)
+    if (!text) continue
+    const lines = text.split('\n')
+    lines.forEach((line, index) => {
+      const regex = /(?:from\s+['"]([^'"]+)['"]|require\s*\(\s*['"]([^'"]+)['"]\s*\)|import\s*\(\s*['"]([^'"]+)['"]\s*\))/g
+      for (const match of line.matchAll(regex)) {
+        const spec = match[1] ?? match[2] ?? match[3]
+        if (spec) uses.push({ from: file.path, spec, file: file.path, line: index + 1 })
+      }
+    })
+  }
+  return uses
+}
+
+async function jsImports(files: SourceFile[], root: string | undefined, aliases: AliasRule[], jsFiles: Set<string>, contents: Map<string, string>): Promise<ImportUse[]> {
   const targets = files.filter((file) => JS_EXTS.has(file.ext)).map((file) => file.path)
   if (targets.length === 0) return []
+  if (!root) return regexJsImports(files, contents)
   const uses: ImportUse[] = []
   try {
     const { cruise } = (await import('dependency-cruiser')) as {
@@ -176,19 +196,7 @@ async function jsImports(files: SourceFile[], root: string, aliases: AliasRule[]
       }
     }
   } catch {
-    for (const file of files) {
-      if (!JS_EXTS.has(file.ext)) continue
-      const text = contents.get(file.path)
-      if (!text) continue
-      const lines = text.split('\n')
-      lines.forEach((line, index) => {
-        const regex = /(?:from\s+['"]([^'"]+)['"]|require\s*\(\s*['"]([^'"]+)['"]\s*\)|import\s*\(\s*['"]([^'"]+)['"]\s*\))/g
-        for (const match of line.matchAll(regex)) {
-          const spec = match[1] ?? match[2] ?? match[3]
-          if (spec) uses.push({ from: file.path, spec, file: file.path, line: index + 1 })
-        }
-      })
-    }
+    return regexJsImports(files, contents)
   }
   return uses
 }
@@ -245,8 +253,11 @@ function resolveJava(spec: string, packageModules: Map<string, string>): string 
   return bestModule
 }
 
-export async function buildModuleGraph(root: string): Promise<ModuleGraph> {
-  const files = await walk(root)
+export async function buildModuleGraphFromFiles(
+  files: SourceFile[],
+  readText: (path: string) => Promise<string | undefined>,
+  cruiseRoot?: string,
+): Promise<ModuleGraph> {
   const contents = new Map<string, string>()
   const jsFiles = new Set(files.filter((file) => JS_EXTS.has(file.ext)).map((file) => file.path))
   const pyFiles = new Set(files.filter((file) => file.ext === '.py').map((file) => file.path))
@@ -255,7 +266,8 @@ export async function buildModuleGraph(root: string): Promise<ModuleGraph> {
   for (const file of files) {
     if (!JS_EXTS.has(file.ext) && file.ext !== '.py' && file.ext !== '.java' && !/(tsconfig|jsconfig)[\w.-]*\.json$/.test(file.path)) continue
     try {
-      contents.set(file.path, await readFile(join(root, file.path), 'utf8'))
+      const text = await readText(file.path)
+      if (text !== undefined) contents.set(file.path, text)
     } catch {
       // Unreadable files are still listed; they just carry no evidence.
     }
@@ -299,7 +311,7 @@ export async function buildModuleGraph(root: string): Promise<ModuleGraph> {
     else externals.set(name, new Set([module]))
   }
 
-  for (const use of await jsImports(files, root, aliasRules, jsFiles, contents)) {
+  for (const use of await jsImports(files, cruiseRoot, aliasRules, jsFiles, contents)) {
     const from = moduleOf.get(use.from)
     if (!from) continue
     const target = resolveJs(use.spec, use.from, aliasRules, jsFiles)
@@ -388,4 +400,31 @@ export async function buildModuleGraph(root: string): Promise<ModuleGraph> {
     externals: externalList,
     unsupported: unsupportedList,
   }
+}
+
+export async function buildModuleGraph(root: string): Promise<ModuleGraph> {
+  const files = await walk(root)
+  return buildModuleGraphFromFiles(
+    files,
+    async (path) => {
+      try {
+        return await readFile(join(root, path), 'utf8')
+      } catch {
+        return undefined
+      }
+    },
+    root,
+  )
+}
+
+/**
+ * Build the module graph for a bare/partial clone without checking out files.
+ * Contents are intentionally not lazy-fetched per file: in a treeless partial
+ * clone each blob fetch is a separate network round trip, so huge repositories
+ * get the file/module/unsupported structure without waiting on hundreds of
+ * remote fetches.
+ */
+export async function buildModuleGraphFromGit(dir: string): Promise<ModuleGraph> {
+  const files = await listTreeFiles(dir, 'HEAD')
+  return buildModuleGraphFromFiles(files, async () => undefined, undefined)
 }

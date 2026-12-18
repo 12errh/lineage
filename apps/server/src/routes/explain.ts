@@ -34,8 +34,11 @@ export async function explainRoutes(app: FastifyInstance, options: { store: Repo
     if (!facts) return reject(reply, new AppError('NOT_READY'))
 
     const lowered = sha.toLowerCase()
-    const commit = facts.commits.find((candidate) => candidate.sha === lowered || candidate.sha.startsWith(lowered))
-    if (!commit) return reject(reply, new AppError('COMMIT_NOT_FOUND', sha))
+    const found = facts.commits.find((candidate) => candidate.sha === lowered || candidate.sha.startsWith(lowered))
+    if (!found) return reject(reply, new AppError('COMMIT_NOT_FOUND', sha))
+    const commit = store.isMetaOnly(request.params.id)
+      ? await store.commitFact(request.params.id, found.sha) ?? found
+      : found
 
     reply.hijack()
     reply.raw.writeHead(200, {

@@ -59,8 +59,11 @@ export async function chatRoutes(app: FastifyInstance, options: { store: RepoSto
     if (scope.kind === 'commit') {
       const sha = scope.sha.trim().toLowerCase()
       if (!/^[0-9a-f]{7,40}$/.test(sha)) throw new AppError('BAD_REQUEST', 'Send a commit SHA.')
-      commit = facts.commits.find((candidate) => candidate.sha === sha || candidate.sha.startsWith(sha))
-      if (!commit) throw new AppError('COMMIT_NOT_FOUND', 'That commit is not in this repository.')
+      const found = facts.commits.find((candidate) => candidate.sha === sha || candidate.sha.startsWith(sha))
+      if (!found) throw new AppError('COMMIT_NOT_FOUND', 'That commit is not in this repository.')
+      commit = options.store.isMetaOnly(id)
+        ? await options.store.commitFact(id, found.sha) ?? found
+        : found
     }
 
     if (scope.kind === 'module') {

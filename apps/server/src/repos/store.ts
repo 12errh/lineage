@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto'
-import { buildFacts, countDefaultBranch, type Facts } from '../core/gitFacts'
+import { buildFacts, buildMetaFacts, countDefaultBranch, type CommitFact, type Facts } from '../core/gitFacts'
 import { pickaxeFirst } from '../core/pickaxe'
-import { buildModuleGraph } from '../core/moduleGraph'
+import { buildModuleGraph, buildModuleGraphFromGit } from '../core/moduleGraph'
 import { fetchAvatars } from '../core/avatars'
 import { buildSearchIndex, type SearchIndex } from '../core/search'
 import { findCoChanges, findHotspots, learningPath } from '../core/insights'
+import { loadCommitFiles, pathCommitShas } from '../core/gitBacked'
+import { streamInsightsFromGit } from '../core/largeInsights'
 import { mkdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { AppError } from '../errors'
@@ -28,11 +30,14 @@ export interface RepoSnapshot {
   totalCommits?: number
   branchCount?: number
   defaultBranch?: string
+  shallow?: boolean
 }
 
 interface Entry extends RepoSnapshot {
   dir: string
   parsed: ParsedRepo
+  metaOnly: boolean
+  partial: boolean
 }
 
 export type RepoEvent =
@@ -43,7 +48,7 @@ export type RepoEvent =
 export type RepoListener = (event: RepoEvent) => void
 
 function publicSnapshot(entry: Entry): RepoSnapshot {
-  const { dir: _dir, parsed: _parsed, ...snapshot } = entry
+  const { dir: _dir, parsed: _parsed, metaOnly: _meta, partial: _partial, ...snapshot } = entry
   return snapshot
 }
 
@@ -56,6 +61,11 @@ export class RepoStore {
   readonly #moduleGraphs = new Map<string, ModuleGraph>()
   readonly #insights = new Map<string, Insights>()
   readonly #avatars = new Map<string, Record<string, string>>()
+  readonly #metaFacts = new Map<string, Facts>()
+  readonly #metaBuilds = new Map<string, Promise<Facts>>()
+  readonly #commitFacts = new Map<string, Map<string, CommitFact>>()
+  readonly #commitBuilds = new Map<string, Promise<CommitFact | undefined>>()
+  readonly #deepenings = new Map<string, Promise<RepoSnapshot>>()
   readonly #controllers = new Map<string, AbortController>()
   readonly #runs = new Map<string, Promise<void>>()
   readonly #cancellations = new Map<string, Promise<void>>()
@@ -93,6 +103,8 @@ export class RepoStore {
       phase: 'queued',
       dir,
       parsed,
+      metaOnly: false,
+      partial: false,
     })
 
     this.#launch(repoId)
@@ -127,10 +139,111 @@ export class RepoStore {
     return true
   }
 
+  isMetaOnly(repoId: string): boolean {
+    return this.#entries.get(repoId)?.metaOnly === true
+  }
+
+  isPartial(repoId: string): boolean {
+    return this.#entries.get(repoId)?.partial === true
+  }
+
   async facts(repoId: string): Promise<Facts | undefined> {
     const entry = this.#entries.get(repoId)
     if (!entry || entry.status !== 'ready') return undefined
-    return buildFacts({ dir: entry.dir, url: entry.url, owner: entry.owner, name: entry.name })
+    if (!entry.metaOnly) {
+      return buildFacts({ dir: entry.dir, url: entry.url, owner: entry.owner, name: entry.name })
+    }
+    const cached = this.#metaFacts.get(repoId)
+    if (cached) return cached
+    const running = this.#metaBuilds.get(repoId)
+    if (running) return running
+    const pending = buildMetaFacts({ dir: entry.dir, url: entry.url, owner: entry.owner, name: entry.name })
+      .then((facts) => {
+        this.#metaFacts.set(repoId, facts)
+        return facts
+      })
+      .finally(() => this.#metaBuilds.delete(repoId))
+    this.#metaBuilds.set(repoId, pending)
+    return pending
+  }
+
+  /** Expand a metadata-only commit with body, first-parent file list and stats on demand. */
+  async commitFact(repoId: string, sha: string): Promise<CommitFact | undefined> {
+    const entry = this.#entries.get(repoId)
+    if (!entry || entry.status !== 'ready') return undefined
+    const facts = await this.facts(repoId)
+    if (!facts) return undefined
+    const commit = facts.commits.find((candidate) => candidate.sha === sha)
+    if (!commit) return undefined
+    if (!entry.metaOnly) return commit
+    let cache = this.#commitFacts.get(repoId)
+    const cached = cache?.get(sha)
+    if (cached) return cached
+    const inflightKey = `${repoId}:${sha}`
+    const running = this.#commitBuilds.get(inflightKey)
+    if (running) return running
+    const pending = loadCommitFiles(entry.dir, commit)
+      .then((loaded) => {
+        if (!cache) {
+          cache = new Map<string, CommitFact>()
+          this.#commitFacts.set(repoId, cache)
+        }
+        cache.set(sha, loaded)
+        return loaded
+      })
+      .finally(() => this.#commitBuilds.delete(inflightKey))
+    this.#commitBuilds.set(inflightKey, pending)
+    return pending
+  }
+
+  async pathMatches(repoId: string, path: string, signal?: AbortSignal): Promise<Set<string>> {
+    const entry = this.#entries.get(repoId)
+    if (!entry || entry.status !== 'ready') return new Set()
+    return pathCommitShas(entry.dir, path, signal)
+  }
+
+  /** Fetch one more shallow window from origin and rebuild metadata facts. */
+  async deepen(repoId: string): Promise<RepoSnapshot | undefined> {
+    const entry = this.#entries.get(repoId)
+    if (!entry || entry.status !== 'ready') return undefined
+    if (!entry.partial) return publicSnapshot(entry)
+    const running = this.#deepenings.get(repoId)
+    if (running) return running
+    const pending = (async () => {
+      try {
+        await execGit([
+          '-C',
+          entry.dir,
+          'fetch',
+          `--deepen=${config().shallowDepth}`,
+          '--filter=blob:none',
+          '--no-tags',
+          'origin',
+        ])
+        const facts = await buildMetaFacts({
+          dir: entry.dir,
+          url: entry.url,
+          owner: entry.owner,
+          name: entry.name,
+        })
+        this.#metaFacts.set(repoId, facts)
+        this.#insights.delete(repoId)
+        this.#deepenings.delete(repoId)
+        entry.commitCount = countDefaultBranch(facts)
+        entry.totalCommits = facts.commits.length
+        entry.branchCount = facts.branches.length
+        entry.defaultBranch = facts.repo.defaultBranch
+        entry.sizeBytes = await directorySize(entry.dir).catch(() => entry.sizeBytes)
+        return publicSnapshot(entry)
+      } catch (error) {
+        this.#deepenings.delete(repoId)
+        const detail = error instanceof Error ? error.message : String(error)
+        if (/no space left|quota|enospc/i.test(detail)) throw new AppError('TOO_LARGE', 'local storage is full')
+        throw new AppError('NETWORK', detail)
+      }
+    })()
+    this.#deepenings.set(repoId, pending)
+    return pending
   }
 
   async moduleGraph(repoId: string): Promise<ModuleGraph | undefined> {
@@ -138,7 +251,7 @@ export class RepoStore {
     if (!entry || entry.status !== 'ready') return undefined
     const cached = this.#moduleGraphs.get(repoId)
     if (cached) return cached
-    const graph = await buildModuleGraph(entry.dir)
+    const graph = entry.partial ? await buildModuleGraphFromGit(entry.dir) : await buildModuleGraph(entry.dir)
     this.#moduleGraphs.set(repoId, graph)
     return graph
   }
@@ -148,14 +261,21 @@ export class RepoStore {
     if (!entry || entry.status !== 'ready') return undefined
     const cached = this.#insights.get(repoId)
     if (cached) return cached
+    if (entry.metaOnly && entry.partial) {
+      const value: Insights = { hotspots: [], cochanges: [], learningPath: [] }
+      this.#insights.set(repoId, value)
+      return value
+    }
     const facts = await this.facts(repoId)
     const graph = await this.moduleGraph(repoId)
     if (!facts || !graph) return undefined
-    const value: Insights = {
-      hotspots: findHotspots(facts.commits),
-      cochanges: findCoChanges(facts.commits),
-      learningPath: learningPath(graph.modules, graph.edges, facts.commits),
-    }
+    const value: Insights = entry.metaOnly
+      ? await streamInsightsFromGit(entry.dir, graph, undefined, config().insightsWindow)
+      : {
+          hotspots: findHotspots(facts.commits),
+          cochanges: findCoChanges(facts.commits),
+          learningPath: learningPath(graph.modules, graph.edges, facts.commits),
+        }
     this.#insights.set(repoId, value)
     return value
   }
@@ -163,7 +283,8 @@ export class RepoStore {
   async pickaxe(repoId: string, needle: string, branch: string): Promise<string | undefined> {
     const entry = this.#entries.get(repoId)
     if (!entry || entry.status !== 'ready') return undefined
-    return pickaxeFirst(entry.dir, needle, branch)
+    if (entry.partial) return undefined
+    return pickaxeFirst(entry.dir, needle, branch, entry.metaOnly ? 30_000 : undefined)
   }
 
   async avatars(repoId: string): Promise<Record<string, string>> {
@@ -194,6 +315,12 @@ export class RepoStore {
   async search(repoId: string, query: string, limit: number, combineWith: 'AND' | 'OR' = 'AND'): Promise<SearchHit[] | undefined> {
     const entry = this.#entries.get(repoId)
     if (!entry || entry.status !== 'ready') return undefined
+
+    if (entry.metaOnly) {
+      const facts = await this.facts(repoId)
+      if (!facts) return undefined
+      return searchMetaCommits(facts.commits, query, limit, combineWith)
+    }
 
     let index = this.#indexes.get(repoId)
     if (!index) {
@@ -267,6 +394,14 @@ export class RepoStore {
 
   async #cleanup(repoId: string): Promise<void> {
     const dir = this.repoDir(repoId)
+    this.#metaFacts.delete(repoId)
+    this.#metaBuilds.delete(repoId)
+    this.#commitFacts.delete(repoId)
+    this.#deepenings.delete(repoId)
+    this.#indexes.delete(repoId)
+    this.#moduleGraphs.delete(repoId)
+    this.#insights.delete(repoId)
+    this.#avatars.delete(repoId)
     await rm(dir, { recursive: true, force: true }).catch(() => undefined)
     await rm(`${dir}.facts.json`, { force: true }).catch(() => undefined)
   }
@@ -284,20 +419,31 @@ export class RepoStore {
   }
 
   async #adopt(repoId: string, parsed: ParsedRepo, dir: string): Promise<Entry | undefined> {
+    let repo = false
     try {
       await stat(join(dir, '.git'))
+      repo = true
     } catch {
-      return undefined
+      try {
+        await stat(join(dir, 'HEAD'))
+        await stat(join(dir, 'objects'))
+        repo = true
+      } catch {
+        repo = false
+      }
     }
+    if (!repo) return undefined
     try {
       const defaultBranch = await execGit(['-C', dir, 'symbolic-ref', '--short', 'HEAD'])
-      const commitCount = Number(await execGit(['-C', dir, 'rev-list', '--count', 'HEAD']))
-      const totalCommits = Number(await execGit(['-C', dir, 'rev-list', '--count', '--all']))
+      const check = (args: string[]): Promise<string> => execGit(args)
+      const commitCount = Number(await check(['-C', dir, 'rev-list', '--count', 'HEAD']))
+      const totalCommits = Number(await check(['-C', dir, 'rev-list', '--count', '--all']))
       if (!Number.isFinite(totalCommits) || totalCommits === 0) return undefined
       const sizeBytes = await directorySize(dir)
-      const refs = (await execGit(['-C', dir, 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes']))
+      const refs = (await check(['-C', dir, 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes']))
         .split('\n')
         .filter((ref) => ref && ref !== 'refs/remotes/origin/HEAD')
+      const shallow = (await check(['-C', dir, 'rev-parse', '--is-shallow-repository'])).trim() === 'true'
       return {
         id: repoId,
         url: parsed.url,
@@ -307,6 +453,9 @@ export class RepoStore {
         phase: 'ready',
         dir,
         parsed,
+        metaOnly: shallow || totalCommits > config().metaCommitThreshold,
+        partial: shallow,
+        shallow,
         defaultBranch,
         commitCount,
         totalCommits,
@@ -330,6 +479,8 @@ export class RepoStore {
     }
 
     update({ status: 'cloning', phase: 'cloning', percent: 0 }, { type: 'phase', phase: 'cloning', percent: 0 })
+    this.#metaFacts.delete(repoId)
+    this.#commitFacts.delete(repoId)
     this.#indexes.delete(repoId)
     this.#moduleGraphs.delete(repoId)
     this.#insights.delete(repoId)
@@ -347,21 +498,44 @@ export class RepoStore {
       const result = await cloneRepo(entry.parsed, entry.dir, onPhase, signal)
       if (signal.aborted) throw new Error('aborted')
       update(
-        { status: 'cloned', phase: 'cloned', ...result, percent: undefined },
+        {
+          status: 'cloned',
+          phase: 'cloned',
+          sizeBytes: result.sizeBytes,
+          commitCount: result.commitCount,
+          defaultBranch: result.defaultBranch,
+          shallow: result.shallow,
+          percent: undefined,
+        },
         { type: 'phase', phase: 'cloned' },
       )
-      const facts = await buildFacts({
-        dir: entry.dir,
-        url: entry.url,
-        owner: entry.owner,
-        name: entry.name,
-      }, { signal })
+      const metaOnly = result.partial || result.commitCount > config().metaCommitThreshold
+      const facts = metaOnly
+        ? await (async () => {
+            onPhase({ phase: 'facts' })
+            return buildMetaFacts({
+              dir: entry.dir,
+              url: entry.url,
+              owner: entry.owner,
+              name: entry.name,
+            }, { signal })
+          })()
+        : await buildFacts({
+            dir: entry.dir,
+            url: entry.url,
+            owner: entry.owner,
+            name: entry.name,
+          }, { signal })
       if (signal.aborted) throw new Error('aborted')
+      if (metaOnly) this.#metaFacts.set(repoId, facts)
       this.#clearOrphanTimer(repoId)
       update(
         {
           status: 'ready',
           phase: 'ready',
+          metaOnly,
+          partial: result.partial,
+          shallow: result.shallow,
           commitCount: countDefaultBranch(facts),
           totalCommits: facts.commits.length,
           branchCount: facts.branches.length,
@@ -378,4 +552,41 @@ export class RepoStore {
       update({ status: 'error', phase: 'error', error: body }, { type: 'error', error: body })
     }
   }
+}
+
+function searchMetaCommits(commits: CommitFact[], query: string, limit: number, combineWith: 'AND' | 'OR'): SearchHit[] {
+  const tokens = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (tokens.length === 0) return []
+  const phrase = query.toLowerCase()
+  const best: SearchHit[] = []
+  const insert = (hit: SearchHit): void => {
+    if (best.length < limit) {
+      best.push(hit)
+      best.sort((a, b) => b.score - a.score || b.date.localeCompare(a.date))
+      return
+    }
+    const last = best.at(-1)
+    if (last && (hit.score > last.score || (hit.score === last.score && hit.date > last.date))) {
+      best[best.length - 1] = hit
+      best.sort((a, b) => b.score - a.score || b.date.localeCompare(a.date))
+    }
+  }
+  for (const commit of commits) {
+    const subject = commit.subject.toLowerCase()
+    const author = `${commit.author.name} ${commit.author.email}`.toLowerCase()
+    const haystack = `${subject}\n${author}\n${commit.sha}`
+    let matched = 0
+    for (const token of tokens) if (haystack.includes(token)) matched += 1
+    if (combineWith === 'AND' ? matched !== tokens.length : matched === 0) continue
+    const score = matched * 10 + (subject.includes(phrase) ? 25 : 0) + (subject.startsWith(tokens[0] ?? '') ? 8 : 0)
+    insert({
+      sha: commit.sha,
+      subject: commit.subject,
+      author: commit.author.name,
+      date: commit.date,
+      isMerge: commit.isMerge,
+      score,
+    })
+  }
+  return best
 }

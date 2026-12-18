@@ -16,9 +16,12 @@ export function pickaxeNeedle(question: string): string | undefined {
 }
 
 /** The oldest commit reachable from `branch` whose diff adds or removes `needle`. */
-export async function pickaxeFirst(dir: string, needle: string, branch: string): Promise<string | undefined> {
+export async function pickaxeFirst(dir: string, needle: string, branch: string, timeoutMs?: number): Promise<string | undefined> {
   try {
-    const output = await execGit(['-C', dir, 'log', '--reverse', '--format=%H', '-S', needle, branch])
+    const output = await execGit(
+      ['-C', dir, 'log', '--reverse', '--format=%H', '-S', needle, branch],
+      timeoutMs ? { timeoutMs } : {},
+    )
     return output
       .split('\n')
       .map((line) => line.trim())

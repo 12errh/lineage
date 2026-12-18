@@ -36,6 +36,16 @@ export async function repoRoutes(app: FastifyInstance, options: { store: RepoSto
     return snapshot
   })
 
+  app.post<{ Params: RepoParams }>('/api/repos/:id/deepen', async (request, reply) => {
+    const snapshot = store.get(request.params.id)
+    if (!snapshot) {
+      const error = notFound(request.params.id)
+      return reply.code(error.status).send(errorBody(error))
+    }
+    if (snapshot.status !== 'ready') return reply.code(409).send(errorBody(new AppError('NOT_READY')))
+    return await store.deepen(request.params.id)
+  })
+
   app.post<{ Params: RepoParams }>('/api/repos/:id/cancel', async (request, reply) => {
     if (!store.get(request.params.id)) {
       const error = notFound(request.params.id)

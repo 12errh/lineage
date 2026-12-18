@@ -46,8 +46,8 @@ const TAXONOMY: Record<ErrorCode, ErrorSpec> = {
   },
   TOO_LARGE: {
     status: 413,
-    message: 'The repository clone timed out.',
-    hint: 'Retry, or set CLONE_TIMEOUT_MS in .env (0 disables the timeout).',
+    message: 'This repository exceeded the server storage or clone budget.',
+    hint: 'Retry with the shallow history window, or run a larger self-hosted server for full clone coverage.',
   },
   GIT_MISSING: {
     status: 500,
@@ -57,7 +57,7 @@ const TAXONOMY: Record<ErrorCode, ErrorSpec> = {
   NETWORK: {
     status: 502,
     message: "Couldn't reach GitHub. Check the connection and retry.",
-    hint: 'The clone timed out or DNS failed.',
+    hint: 'GitHub could not be reached, or the clone was interrupted.',
   },
   LLM_UNAVAILABLE: {
     status: 503,

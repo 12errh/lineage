@@ -45,6 +45,8 @@ export interface GraphRow {
   date: string
   isMerge: boolean
   stats: { files: number; additions: number; deletions: number }
+  /** False when the graph is showing metadata-only rows and stats load with commit detail. */
+  statsAvailable?: boolean
 }
 
 export interface GraphEdge {
@@ -115,6 +117,8 @@ export interface CommitsResponse {
   defaultBranch: string
   headSha: string
   oldestSha: string
+  /** True when history is a shallow window on a very large repository. */
+  shallow?: boolean
 }
 
 export interface SearchHit {

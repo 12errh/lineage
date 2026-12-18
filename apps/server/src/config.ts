@@ -14,6 +14,16 @@ export interface Config {
   cloneTimeoutMs: number
   gitTimeoutMs: number
   gitMaxBufferBytes: number
+  /** Repositories larger than this GitHub-reported size use a shallow partial clone. */
+  largeRepoSizeKb: number
+  /** Generations fetched initially for oversized repositories. */
+  shallowDepth: number
+  /** Commits above this count use metadata-only facts instead of loading every diff. */
+  metaCommitThreshold: number
+  /** Recent non-merge commits inspected for insights on metadata-only repositories. */
+  insightsWindow: number
+  /** Abort a remote clone once this many bytes arrive, then fall back to shallow. */
+  cloneMaxBytes: number
   llm: LlmConfig
 }
 
@@ -63,6 +73,11 @@ export function config(): Config {
     cloneTimeoutMs: nonNegative(process.env.CLONE_TIMEOUT_MS, 0),
     gitTimeoutMs: nonNegative(process.env.GIT_TIMEOUT_MS, 0),
     gitMaxBufferBytes: (gitBufferMb > 0 ? gitBufferMb : 512) * 1024 * 1024,
+    largeRepoSizeKb: nonNegative(process.env.LARGE_REPO_SIZE_KB, 450_000),
+    shallowDepth: Math.max(1, Math.trunc(nonNegative(process.env.SHALLOW_DEPTH, 50))),
+    metaCommitThreshold: Math.max(1, Math.trunc(nonNegative(process.env.META_COMMIT_THRESHOLD, 10_000))),
+    insightsWindow: Math.max(1, Math.trunc(nonNegative(process.env.INSIGHTS_WINDOW, 4_000))),
+    cloneMaxBytes: Math.max(1, nonNegative(process.env.CLONE_MAX_MB, 450)) * 1024 * 1024,
     llm: {
       baseUrl: (process.env.LLM_BASE_URL?.trim() || 'https://api.groq.com/openai/v1').replace(/\/+$/, ''),
       apiKey: process.env.LLM_API_KEY?.trim() ?? '',
