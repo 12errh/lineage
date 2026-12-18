@@ -195,6 +195,7 @@ export function Select({ label, value, onChange, options, variant = "field", act
           role="listbox"
           id={listId}
           aria-label={label}
+          data-select-panel
           initial={{ opacity: 0, y: pos.above ? 4 : -4, scale: 0.985 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: pos.above ? 2 : -2, scale: 0.985, transition: { duration: 0.12 } }}

@@ -46,6 +46,7 @@ function AiMessage({ a, onTick }: { a: ChatAnswer; onTick: () => void }) {
           snippet: file,
           type: "file",
           value: file,
+          sha: citation.sha,
         });
       }
     }
@@ -77,7 +78,7 @@ function AiMessage({ a, onTick }: { a: ChatAnswer; onTick: () => void }) {
           <p className="text-[13.5px] leading-[20px] text-ink-2"><Parts parts={shown} />{!stream.done && <span className="caret" />}</p>
         </div>
       ) : stream.done && cited ? (
-        <AICitations parts={cited.parts} sources={cited.sources} onOpenSource={(source) => open(source.type, source.value)} />
+        <AICitations parts={cited.parts} sources={cited.sources} onOpenSource={(source) => open(source.type, source.value, source.sha)} />
       ) : (
         <p className="text-[14px] leading-[22px]"><Parts parts={shown} />{!stream.done && <span className="caret" />}</p>
       )}

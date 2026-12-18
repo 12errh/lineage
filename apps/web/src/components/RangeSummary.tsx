@@ -8,9 +8,11 @@ import { Avatar, Button, IconButton, SPRING, SPRING_FAST, Tag, useOutside, useSu
 import { CiteChip } from "./Cites";
 import { Select } from "./Select";
 
-function RefSelect({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  const { commits, branches } = useApp();
+function RefSelect({ label, value, onChange, includeOldest = false }: { label: string; value: string; onChange: (v: string) => void; includeOldest?: boolean }) {
+  const { commits, branches, oldestSha } = useApp();
+  const oldestMissing = includeOldest && oldestSha !== "" && !branches.includes(oldestSha) && !commits.some((c) => c.sha === oldestSha);
   const options = [
+    ...(oldestMissing ? [{ value: oldestSha, label: "Oldest commit in the filtered history", meta: oldestSha.slice(0, 7), triggerLabel: `${oldestSha.slice(0, 7)} · Oldest commit in the filtered history`, group: "History" }] : []),
     ...branches.map((branch) => ({ value: branch, label: branch, group: "Branches" })),
     ...commits.map((c) => ({
       value: c.sha,
@@ -121,7 +123,7 @@ export function RangeDialog() {
             </div>
             <div className="px-5 pt-4 pb-5">
               <div className="flex items-end gap-2">
-                <RefSelect label="From (exclusive)" value={from} onChange={setFrom} />
+                <RefSelect label="From (exclusive)" value={from} onChange={setFrom} includeOldest />
                 <span className="grid h-9 place-items-center text-ink-4"><ArrowRight size={14} /></span>
                 <RefSelect label="To (inclusive)" value={to} onChange={setTo} />
               </div>
@@ -156,7 +158,7 @@ export function RangeDialog() {
                   <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
                     <Tag tone="brand"><Sparkles size={11} />{res.mode === "single-pass" ? "single pass" : `map-reduce · ${res.chunks} chunks`}</Tag>
                     <Tag>{res.aiMode === "ai" ? "AI" : "heuristic"}</Tag>
-                    <Tag>{res.count} commits</Tag><Tag>{res.merges.length} merges</Tag>
+                    <Tag>{res.count} commits</Tag><Tag>{res.mergeCount} merges</Tag>
                     <span className="ml-1 flex -space-x-1">{res.authors.slice(0, 4).map((a) => <span key={a.email} className="rounded-full ring-2 ring-surface"><Avatar id={authorKey(a.email)} src={avatars[a.email.toLowerCase()]} size={20} /></span>)}</span>
                     <span className="text-ink-3">{res.authors.slice(0, 3).map((a) => a.name.split(" ")[0]).join(", ")}</span>
                     <Button onClick={askAboutRange} className="ml-auto"><MessageCircle size={13} />Ask about this range</Button>
@@ -176,12 +178,13 @@ export function RangeDialog() {
                       ))}
                     </ul>
                   </section>
-                  {res.merges.length > 0 && (
+                  {res.mergeCount > 0 && (
                     <section>
                       <h3 className="mb-2 text-[11px] font-semibold tracking-[0.05em] text-ink-3 uppercase">Merges in range</h3>
                       <ul className="space-y-1.5 text-[13px]">
                         {res.merges.map((m) => <li key={m.sha} className="flex items-center gap-2"><GitMerge size={13} className="text-info" /><CiteChip type="sha" v={m.sha} /><span className="truncate text-ink-2">{m.subject}</span></li>)}
                       </ul>
+                      {res.mergeCount > res.merges.length && <p className="mt-2 text-[12px] text-ink-4">Showing the first {res.merges.length} of {res.mergeCount} merge commits.</p>}
                     </section>
                   )}
                   {res.files.length > 0 && (

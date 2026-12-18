@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { BadgeCheck, Check, ChevronRight, Copy, GitMerge, Info, RotateCw, Sparkles, TriangleAlert } from "lucide-react";
 import { useApp } from "../store";
 import { fmtDate, stats, type Commit, type FileChange } from "../lib/data";
+import { authorKey } from "../lib/adapt";
 import { explainCommit, type Explanation as ExplanationResult } from "../lib/api";
 import { LIMIT, parsePatch } from "../lib/diff";
 import { CiteChip } from "./Cites";
@@ -181,16 +182,52 @@ function Explain({ c }: { c: Commit }) {
 }
 
 // ───────── Inspector ─────────
+function InspectorLoading() {
+  return (
+    <div className="space-y-4 p-5" aria-busy>
+      <div className="skeleton h-6 w-28" /><div className="skeleton h-6 w-4/5" /><div className="skeleton h-4 w-1/2" />
+      <div className="grid grid-cols-3 gap-2"><div className="skeleton h-14" /><div className="skeleton h-14" /><div className="skeleton h-14" /></div>
+      <div className="skeleton h-4 w-full" /><div className="skeleton h-4 w-11/12" /><div className="skeleton h-4 w-3/4" />
+    </div>
+  );
+}
+
 export function Inspector() {
-  const { sha, selectCommit, file, setFile, bySha, details, loadDetail, authors, avatars } = useApp();
-  const c = bySha[sha];
+  const { sha, selectCommit, file, setFile, bySha, details, loadDetail, authors, avatars, repo } = useApp();
+  const loaded = bySha[sha];
+  const state = details[sha];
   const [tab, setTab] = useState<"explain" | "files">("explain");
   const { copied, copy } = useCopy();
-  useEffect(() => { if (c) loadDetail(sha); }, [sha]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (sha) loadDetail(sha); }, [sha]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (file) setTab("files"); }, [file, sha]);
   useEffect(() => { if (!file) setTab("explain"); }, [sha]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!c) return <div className="p-5 text-[13px] text-ink-3">This commit is not on the loaded graph.</div>;
-  const state = details[sha];
+  if (!sha) return <div className="p-5 text-[13px] text-ink-3">Select a commit from the graph to inspect it.</div>;
+  if (!loaded && state?.status === "error") {
+    return (
+      <div className="p-5 text-[13px] leading-5 text-ink-3">
+        <div>{state.error}</div>
+        <Button size="sm" className="mt-3" onClick={() => loadDetail(sha, true)}><RotateCw size={12} />Retry</Button>
+      </div>
+    );
+  }
+  const detail = state?.status === "ready" ? state.data : undefined;
+  if (!loaded && !detail) return <InspectorLoading />;
+  const c: Commit = loaded ?? {
+    sha,
+    parents: detail!.parents,
+    lane: 0,
+    branch: repo?.defaultBranch ?? "",
+    author: authorKey(detail!.author.name),
+    daysAgo: Math.max(0, Math.floor((Date.now() - Date.parse(detail!.date)) / 86_400_000)),
+    message: detail!.subject,
+    files: detail!.files.map((f) => ({ path: f.path, add: f.additions, del: f.deletions, status: f.status === "A" ? "A" : f.status === "D" ? "D" : "M" })),
+    isMerge: detail!.isMerge,
+    stats: {
+      files: detail!.files.length,
+      add: detail!.files.reduce((sum, f) => sum + f.additions, 0),
+      del: detail!.files.reduce((sum, f) => sum + f.deletions, 0),
+    },
+  };
   const files: FileChange[] = state?.status === "ready"
     ? state.data.files.map((f) => ({ path: f.path, add: f.additions, del: f.deletions, status: f.status === "A" ? "A" : f.status === "D" ? "D" : "M" }))
     : [];

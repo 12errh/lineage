@@ -12,6 +12,14 @@ function hueFor(name: string): string {
   return HUES[sum % HUES.length]
 }
 
+export function authorKey(name: string): string {
+  return slug(name) || 'unknown'
+}
+
+export function authorEntry(name: string, email: string): { name: string; email: string; hue: string } {
+  return { name, email, hue: hueFor(name) }
+}
+
 export interface RepoSummary extends RepoSnapshot {
   defaultBranch: string
 }
@@ -36,8 +44,12 @@ export function adaptCommits(
   const sourceRows = rows ?? response.rows
   const bySha = new Map(sourceRows.map((row) => [row.sha, row]))
   const branchOf = new Map<string, string>()
-  const localRefs = response.refs.filter((ref) => !ref.isRemote)
-  const ordered = [...localRefs].sort((a, b) => (a.name === response.defaultBranch ? -1 : b.name === response.defaultBranch ? 1 : 0))
+  const ordered = [...response.refs].sort((a, b) => {
+    if (a.name === response.defaultBranch && b.name !== response.defaultBranch) return -1
+    if (b.name === response.defaultBranch && a.name !== response.defaultBranch) return 1
+    if (a.isRemote !== b.isRemote) return a.isRemote ? 1 : -1
+    return 0
+  })
 
   for (const ref of ordered) {
     const stack = [ref.tipSha]
@@ -53,8 +65,8 @@ export function adaptCommits(
 
   const authors: AdaptedGraph['authors'] = {}
   const commits = sourceRows.map((row): Commit => {
-    const key = slug(row.author) || 'unknown'
-    authors[key] ??= { name: row.author, email: '', hue: hueFor(row.author) }
+    const key = authorKey(row.author)
+    authors[key] ??= { name: row.author, email: AUTHORS[key]?.email ?? '', hue: hueFor(row.author) }
     return {
       sha: row.sha,
       parents: row.parents,
@@ -71,7 +83,7 @@ export function adaptCommits(
 
   if (mergeAuthors) Object.assign(AUTHORS, authors)
   else adoptAuthors(authors)
-  const branches = [response.defaultBranch, ...ordered.map((ref) => ref.name).filter((name) => name !== response.defaultBranch)]
+  const branches = [...new Set([response.defaultBranch, ...ordered.map((ref) => ref.name)])]
   const byRecord = Object.fromEntries(commits.map((commit) => [commit.sha, commit]))
   return { commits, bySha: byRecord, branches, authors }
 }

@@ -1,4 +1,4 @@
-import type { AvatarsResponse, CommitDetail, CommitsResponse, FileDiff, HealthResponse, InsightsResponse, LlmModelsResponse, LlmSettingsRequest, LlmSettingsResponse, ModuleGraphResponse, ModulePurpose, RangeSummaryResult, SearchResponse } from '@raswar/shared'
+import type { AuthorsResponse, AvatarsResponse, CommitDetail, CommitsResponse, FileDiff, HealthResponse, InsightsResponse, LlmModelsResponse, LlmSettingsRequest, LlmSettingsResponse, ModuleGraphResponse, ModulePurpose, RangeSummaryResult, SearchResponse } from '@raswar/shared'
 
 export class ApiError extends Error {
   readonly code: string
@@ -43,6 +43,14 @@ export async function createRepo(url: string): Promise<{ repoId: string; cached:
 
 export async function getRepo(repoId: string): Promise<RepoSnapshot> {
   return body(await fetch(`/api/repos/${encodeURIComponent(repoId)}`))
+}
+
+export async function cancelRepo(repoId: string): Promise<{ cancelled: boolean }> {
+  return body(await fetch(`/api/repos/${encodeURIComponent(repoId)}/cancel`, { method: 'POST' }))
+}
+
+export async function getAuthors(repoId: string): Promise<AuthorsResponse> {
+  return body(await fetch(`/api/repos/${encodeURIComponent(repoId)}/authors`))
 }
 
 export async function getCommits(repoId: string, params?: Record<string, string>, signal?: AbortSignal): Promise<CommitsResponse> {

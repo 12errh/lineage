@@ -59,6 +59,7 @@ const GRAPH: CommitsResponse = {
   laneCount: 1,
   defaultBranch: 'main',
   headSha: HEAD,
+  oldestSha: PARENT,
   rows: [
     { sha: HEAD, parents: [PARENT], lane: 0, subject: "Merge branch 'feat/x'", author: 'Ada Lovelace', date: '2026-12-06T10:00:00Z', isMerge: true, stats: { files: 4, additions: 219, deletions: 0 } },
     { sha: PARENT, parents: [], lane: 0, subject: 'feat: real commit', author: 'Grace Hopper', date: '2026-12-01T10:00:00Z', isMerge: false, stats: { files: 2, additions: 12, deletions: 3 } },
@@ -145,7 +146,9 @@ function stubFetch(): void {
     if (url === '/api/repos/repo-1/commits') return jsonResponse(GRAPH)
     if (url === '/api/repos/repo-1/modules') return jsonResponse(MODULES)
     if (url === '/api/repos/repo-1/insights') return jsonResponse(INSIGHTS)
+    if (url === '/api/repos/repo-1/authors') return jsonResponse({ repoId: 'repo-1', authors: [{ name: 'Ada Lovelace', email: 'ada@example.com' }, { name: 'Grace Hopper', email: 'grace@example.com' }] })
     if (url === '/api/repos/repo-1/avatars') return jsonResponse({ repoId: 'repo-1', avatars: { 'ada lovelace': 'https://avatars.githubusercontent.com/u/1' } })
+    if (url === '/api/repos/repo-1/cancel' && init?.method === 'POST') return jsonResponse({ cancelled: true })
     if (url.startsWith('/api/repos/repo-1/commits?')) {
       const params = new URL(url, 'http://test').searchParams
       if (params.get('q') === 'real') {
@@ -198,6 +201,7 @@ configure({ asyncUtilTimeout: 5000 })
 
 beforeEach(() => {
   localStorage.clear()
+  sessionStorage.clear()
   vi.spyOn(Storage.prototype, 'getItem').mockReturnValue(null)
   Element.prototype.scrollIntoView = vi.fn()
   vi.stubGlobal('scrollTo', vi.fn())
@@ -394,6 +398,95 @@ describe('repository intake', () => {
     expect(await screen.findByText('The commit rewrites the core file src/core.ts.', undefined, { timeout: 3000 })).toBeTruthy()
     expect(fetch).toHaveBeenCalledWith('/api/repos/repo-1/explain/commit', expect.objectContaining({ method: 'POST' }))
     expect(await screen.findByText('1 citation verified against repository facts')).toBeTruthy()
+  })
+
+  it('cancels a running analysis from the landing page', async () => {
+    render(<App />)
+    fireEvent.change(screen.getByLabelText('Repository URL'), { target: { value: 'https://github.com/12errh/zen-proxy' } })
+    fireEvent.click(screen.getByRole('button', { name: /Analyze/ }))
+    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1))
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/repos/repo-1/cancel', { method: 'POST' }))
+    expect(FakeEventSource.instances[0]!.closed).toBe(true)
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull())
+    expect((screen.getByRole('button', { name: /Analyze/ }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('lists remote branches and the full author roster in filters', async () => {
+    const baseFetch = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.startsWith('/api/repos/repo-1/commits?')) {
+        return jsonResponse({ ...GRAPH, refs: [...GRAPH.refs, { name: 'feat/x', tipSha: PARENT, isRemote: true }] })
+      }
+      if (url === '/api/repos/repo-1/authors') {
+        return jsonResponse({ repoId: 'repo-1', authors: [{ name: 'Older Author', email: 'older@example.com' }] })
+      }
+      return baseFetch(input, init)
+    })
+
+    render(<App />)
+    await analyze()
+    fireEvent.click(await screen.findByRole('button', { name: /Open workspace/ }))
+    await screen.findAllByText("Merge branch 'feat/x'")
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Branch' }))
+    const branchList = await screen.findByRole('listbox', { name: 'Branch' })
+    expect(within(branchList).getByRole('option', { name: /feat\/x/ })).toBeTruthy()
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/repos/repo-1/authors'))
+    fireEvent.click(screen.getByRole('combobox', { name: 'Author' }))
+    const authorList = await screen.findByRole('listbox', { name: 'Author' })
+    expect(within(authorList).getByRole('option', { name: /Older Author/ })).toBeTruthy()
+  })
+
+  it('loads inspector details for a search hit outside the loaded commit page', async () => {
+    const baseFetch = vi.mocked(fetch).getMockImplementation()!
+    const oldSha = 'd'.repeat(40)
+    const oldDetail: CommitDetail = { ...PARENT_DETAIL, sha: oldSha, subject: 'old: off-page commit' }
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url.startsWith('/api/repos/repo-1/search?')) {
+        return jsonResponse({ repoId: 'repo-1', query: 'old', results: [{ sha: oldSha, subject: 'old: off-page commit', author: 'Grace Hopper', date: '2026-11-01T10:00:00Z', isMerge: false, score: 5 }] })
+      }
+      if (url === `/api/repos/repo-1/commits/${oldSha}`) return jsonResponse(oldDetail)
+      if (url === '/api/repos/repo-1/explain/commit' && init?.method === 'POST') {
+        const final = { sha: oldSha, text: 'Facts only.', citations: [], mode: 'heuristic', confidence: 'low', cached: false }
+        return new Response(`event: final\ndata: ${JSON.stringify(final)}\n\n`, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+      }
+      return baseFetch(input, init)
+    })
+
+    render(<App />)
+    await analyze()
+    fireEvent.click(await screen.findByRole('button', { name: /Open workspace/ }))
+    await screen.findAllByText("Merge branch 'feat/x'")
+    fireEvent.keyDown(window, { key: 'k', metaKey: true })
+    const palette = await screen.findByRole('dialog', { name: 'Command palette' })
+    fireEvent.change(within(palette).getByLabelText('Search'), { target: { value: 'old' } })
+    fireEvent.click(await within(palette).findByRole('option', { name: /old: off-page commit/ }))
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith(expect.stringContaining(`/api/repos/repo-1/commits/${oldSha}`)))
+    expect(await screen.findByText('old: off-page commit')).toBeTruthy()
+    expect(screen.queryByText('This commit is not on the loaded graph.')).toBeNull()
+  })
+
+  it('keeps the range summary dialog open while choosing refs', async () => {
+    render(<App />)
+    await analyze()
+    fireEvent.click(await screen.findByRole('button', { name: /Open workspace/ }))
+    await screen.findAllByText("Merge branch 'feat/x'")
+    fireEvent.click(screen.getByRole('button', { name: 'Summarize range' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Range summary' })
+    const from = within(dialog).getByRole('combobox', { name: 'From (exclusive)' })
+    fireEvent.click(from)
+    const list = await screen.findByRole('listbox', { name: 'From (exclusive)' })
+    const option = within(list).getByRole('option', { name: /main/ })
+    fireEvent.pointerDown(option)
+    fireEvent.click(option)
+    expect(screen.getByRole('dialog', { name: 'Range summary' })).toBeTruthy()
+    expect(within(dialog).getByRole('combobox', { name: 'From (exclusive)' }).textContent).toContain('main')
   })
 
   it('rejects a non-GitHub URL without calling the API', () => {

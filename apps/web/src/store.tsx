@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AUTHORS, type Commit } from "./lib/data";
-import { adaptCommits, type RepoSummary } from "./lib/adapt";
-import { createRepo, getAvatars, getCommitDetail, getCommitDiff, getCommits, getHealth, getInsights, getModules, getRepo, type RepoSnapshot } from "./lib/api";
+import { AUTHORS, resetAuthors, type Commit } from "./lib/data";
+import { adaptCommits, authorEntry, authorKey, type RepoSummary } from "./lib/adapt";
+import { createRepo, getAuthors, getAvatars, getCommitDetail, getCommitDiff, getCommits, getHealth, getInsights, getModules, getRepo, type RepoSnapshot } from "./lib/api";
 import { clearWorkspace, loadWorkspace, saveWorkspace } from "./lib/persist";
 import type { CommitDetail, FileDiff, GraphRow, InsightsResponse, ModuleGraphResponse } from "@raswar/shared";
 import type { Scope } from "./lib/chat";
@@ -20,6 +20,7 @@ interface Ctx {
   enterWorkspace: (repo: RepoSummary, moduleId?: string) => void;
   commits: Commit[];
   total: number;
+  oldestSha: string;
   loadingMore: boolean;
   hasMore: boolean;
   loadMore: () => void;
@@ -84,6 +85,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [repo, setRepo] = useState<RepoSummary | null>(saved?.repo ?? null);
   const [commits, setCommits] = useState<Commit[]>([]);
   const [total, setTotal] = useState(0);
+  const [oldestSha, setOldestSha] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
   const [bySha, setBySha] = useState<Record<string, Commit>>({});
   const rowsRef = useRef<GraphRow[]>([]);
@@ -177,6 +179,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         if (snapshot.status !== "ready") snapshot = await waitReady(snapshot.id);
         if (cancelled) return;
+        resetAuthors();
+        setAuthors({});
         setRepo({ ...snapshot, defaultBranch: snapshot.defaultBranch ?? saved.repo.defaultBranch });
         setStage("workspace");
         setRestoring(false);
@@ -226,7 +230,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     detailInflight.current.add(s);
     setDetails((prev) => ({ ...prev, [s]: { status: "loading" } }));
     void getCommitDetail(repoId, s)
-      .then((data) => setDetails((prev) => ({ ...prev, [s]: { status: "ready", data } })))
+      .then((data) => { detailInflight.current.delete(s); setDetails((prev) => ({ ...prev, [s]: { status: "ready", data } })); })
       .catch((error: unknown) => {
         detailInflight.current.delete(s);
         setDetails((prev) => ({ ...prev, [s]: { status: "error", error: error instanceof Error ? error.message : "commit unavailable" } }));
@@ -241,7 +245,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     patchInflight.current.add(key);
     setPatches((prev) => ({ ...prev, [key]: { status: "loading" } }));
     void getCommitDiff(repoId, s, path)
-      .then((data) => setPatches((prev) => ({ ...prev, [key]: { status: "ready", data } })))
+      .then((data) => { patchInflight.current.delete(key); setPatches((prev) => ({ ...prev, [key]: { status: "ready", data } })); })
       .catch((error: unknown) => {
         patchInflight.current.delete(key);
         setPatches((prev) => ({ ...prev, [key]: { status: "error", error: error instanceof Error ? error.message : "patch unavailable" } }));
@@ -264,6 +268,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     getAvatars(repo.id)
       .then((data) => { if (!cancelled) setAvatars((prev) => ({ ...prev, ...data.avatars })); })
       .catch(() => { /* initials stay */ });
+    void getAuthors(repo.id)
+      .then((data) => {
+        if (cancelled) return;
+        const roster: typeof AUTHORS = {};
+        for (const author of data.authors) roster[authorKey(author.name)] = authorEntry(author.name, author.email);
+        Object.assign(AUTHORS, roster);
+        setAuthors({ ...AUTHORS });
+      })
+      .catch(() => { /* page authors still populate the roster */ });
     return () => { cancelled = true; };
   }, [stage, repo, restoring]);
 
@@ -309,6 +322,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setSha("");
     setFile(null);
     setTotal(0);
+    setOldestSha("");
     rowsRef.current = [];
     nextOffsetRef.current = 0;
     totalRef.current = 0;
@@ -316,6 +330,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     moreAbortRef.current = null;
     loadingMoreRef.current = false;
     setLoadingMore(false);
+    resetAuthors();
+    setAuthors({});
     setAvatars({});
     setRangeScope(null);
     setScopeKind((kind) => (kind === "range" ? "global" : kind));
@@ -344,13 +360,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
           rowsRef.current = response.rows;
           nextOffsetRef.current = response.rows.length;
           totalRef.current = response.total;
-          const mergeAuthors = initialized.current;
-          const adapted = adaptCommits(response, Date.now(), { mergeAuthors });
+          const adapted = adaptCommits(response, Date.now(), { mergeAuthors: true });
           setCommits(adapted.commits);
           setBySha(adapted.bySha);
           setBranches(adapted.branches);
           setAuthors({ ...AUTHORS });
           setTotal(response.total);
+          setOldestSha(response.oldestSha);
           if (!initialized.current) {
             initialized.current = true;
             const remembered = restoredSha.current;
@@ -360,8 +376,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
               setSha(response.headSha);
               if (remembered) setFile(null);
             }
-          } else if (!adapted.bySha[shaRef.current] && adapted.commits[0]) {
-            setSha(adapted.commits[0].sha);
+          } else if (!adapted.bySha[shaRef.current]) {
+            const next = adapted.commits[0]?.sha ?? "";
+            if (next !== shaRef.current) setSha(next);
+            if (!next) setFile(null);
           }
           setGraph("ready");
         })
@@ -408,6 +426,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setBranches(adapted.branches);
         setAuthors({ ...AUTHORS });
         setTotal(response.total);
+        setOldestSha(response.oldestSha);
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) flash(error instanceof Error ? error.message : "Could not load more commits");
@@ -422,7 +441,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [repo, stage, restoring, filters, flash]);
 
   const value = useMemo<Ctx>(() => ({
-    stage, setStage, repo, enterWorkspace, commits, total, loadingMore, hasMore: commits.length < total, loadMore, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights,
+    stage, setStage, repo, enterWorkspace, commits, total, oldestSha, loadingMore, hasMore: commits.length < total, loadMore, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights,
     view, setView, sha, selectCommit, file, setFile, mod, selectModule: setMod,
     details, patches, loadDetail, loadPatch,
     filters, setFilters: (f) => setF((p) => ({ ...p, ...f })), resetFilters: () => setF(NO_FILTERS),
@@ -431,7 +450,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setScopeKind: (k) => setScopeKind(k === "module" && !mod ? "global" : k),
     rangeScope, setRangeScope,
     llm, setLlm: (l) => setL((p) => ({ ...p, ...l })), runtime, settings, setSettings, toast, flash, restoring,
-  }), [stage, repo, enterWorkspace, commits, total, loadingMore, loadMore, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, rangeScope, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch, restoring]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [stage, repo, enterWorkspace, commits, total, oldestSha, loadingMore, loadMore, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, rangeScope, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch, restoring]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <C.Provider value={value}>{children}</C.Provider>;
 }

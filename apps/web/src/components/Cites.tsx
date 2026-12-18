@@ -4,23 +4,25 @@ import type { Part } from "../lib/chat";
 import { cn } from "../utils/cn";
 
 export function useCiteNav() {
-  const { selectCommit, setView, selectModule, sha, bySha, commits } = useApp();
-  return (type: "sha" | "file" | "module", v: string) => {
+  const { selectCommit, setView, selectModule, sha, details } = useApp();
+  return (type: "sha" | "file" | "module", v: string, commit?: string) => {
     if (type === "sha") selectCommit(v);
     else if (type === "module") { setView("modules"); selectModule(v); }
     else {
-      const cur = bySha[sha];
-      const target = cur?.files.some((f) => f.path === v) ? cur : commits.find((c) => c.files.some((f) => f.path === v));
-      if (target) selectCommit(target.sha, v);
+      const target = commit ?? sha;
+      if (target) selectCommit(target, v);
+      else {
+        const found = Object.entries(details).find(([, state]) => state.status === "ready" && state.data.files.some((f) => f.path === v));
+        if (found) selectCommit(found[0], v);
+      }
     }
   };
 }
 
-export function CiteChip({ type, v, verified = true, label }: { type: "sha" | "file" | "module"; v: string; verified?: boolean; label?: string }) {
-  const { sha, bySha } = useApp();
+export function CiteChip({ type, v, verified = true, label, commit }: { type: "sha" | "file" | "module"; v: string; verified?: boolean; label?: string; commit?: string }) {
   const open = useCiteNav();
   const Icon = type === "sha" ? GitCommitHorizontal : type === "file" ? FileText : Boxes;
-  const go = () => open(type, v);
+  const go = () => open(type, v, commit);
   const text = label ?? (type === "file" ? v.split("/").slice(-2).join("/") : type === "sha" ? v.slice(0, 7) : v);
   return (
     <button
@@ -39,7 +41,7 @@ export function CiteChip({ type, v, verified = true, label }: { type: "sha" | "f
 export function Parts({ parts }: { parts: Part[] }) {
   return (
     <>
-      {parts.map((p, i) => (typeof p === "string" ? <span key={i}>{p}</span> : <CiteChip key={i} type={p.type} v={p.cite} />))}
+      {parts.map((p, i) => (typeof p === "string" ? <span key={i}>{p}</span> : <CiteChip key={i} type={p.type} v={p.cite} commit={p.commit} />))}
     </>
   );
 }

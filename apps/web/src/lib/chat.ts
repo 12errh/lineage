@@ -1,6 +1,6 @@
 import type { ChatResponse, ChatScope } from '@raswar/shared'
 
-export type Cite = { cite: string; type: 'sha' | 'file' | 'module' }
+export type Cite = { cite: string; type: 'sha' | 'file' | 'module'; commit?: string }
 export type Part = string | Cite
 export type Scope = { kind: 'global' } | { kind: 'commit'; sha: string } | { kind: 'module'; id: string } | { kind: 'range'; from: string; to: string }
 export interface ChatCitation {
@@ -45,7 +45,7 @@ function toParts(body: ChatResponse): Part[] {
   if (cited.length > 0) parts.push(' ')
   for (const citation of cited) {
     parts.push({ cite: citation.sha, type: 'sha' })
-    for (const file of citation.files.slice(0, 2)) parts.push({ cite: file, type: 'file' })
+    for (const file of citation.files.slice(0, 2)) parts.push({ cite: file, type: 'file', commit: citation.sha })
     parts.push(' ')
   }
   return parts

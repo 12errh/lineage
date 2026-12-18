@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, Check, CircleAlert, GitBranch, Loader2, RotateCcw, Zap } from "lucide-react";
-import { ApiError, createRepo, getRepo, type RepoSnapshot } from "../lib/api";
+import { ArrowRight, Check, CircleAlert, GitBranch, Loader2, RotateCcw, X, Zap } from "lucide-react";
+import { ApiError, cancelRepo, createRepo, getRepo, type RepoSnapshot } from "../lib/api";
 import { useApp } from "../store";
 import { SPRING } from "./ui";
 import { cn } from "../utils/cn";
@@ -47,6 +47,7 @@ export interface IntakeState {
   cached: boolean;
   repo: (RepoSnapshot & { defaultBranch: string }) | null;
   submit: (u?: string) => void;
+  cancel: () => void;
   reset: () => void;
 }
 
@@ -59,9 +60,42 @@ export function useIntake(): IntakeState {
   const [failure, setFailure] = useState<Failure | null>(null);
   const source = useRef<EventSource | null>(null);
   const sequence = useRef(0);
+  const activeRepoId = useRef<string | null>(null);
+  const activeKey = "lineage.analyzing";
 
   const close = () => { source.current?.close(); source.current = null; };
-  useEffect(() => () => { sequence.current += 1; close(); }, []);
+  const stopServer = (repoId: string | null) => {
+    if (!repoId) return Promise.resolve();
+    return cancelRepo(repoId).then(() => undefined).catch(() => undefined);
+  };
+  const setActive = (repoId: string | null) => {
+    activeRepoId.current = repoId;
+    if (repoId) sessionStorage.setItem(activeKey, repoId);
+    else sessionStorage.removeItem(activeKey);
+  };
+
+  useEffect(() => {
+    const stale = sessionStorage.getItem(activeKey);
+    if (stale) {
+      sessionStorage.removeItem(activeKey);
+      void stopServer(stale);
+    }
+    const onPageHide = () => {
+      const repoId = activeRepoId.current;
+      if (!repoId) return;
+      activeRepoId.current = null;
+      void fetch(`/api/repos/${encodeURIComponent(repoId)}/cancel`, { method: "POST", keepalive: true }).catch(() => undefined);
+    };
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      sequence.current += 1;
+      const repoId = activeRepoId.current;
+      setActive(null);
+      close();
+      void stopServer(repoId);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submit = (u = url) => {
     const v = u.trim();
@@ -75,9 +109,14 @@ export function useIntake(): IntakeState {
     }
 
     const id = ++sequence.current;
+    const previous = activeRepoId.current;
+    setActive(null);
     const fail = (f: Failure) => {
       if (id !== sequence.current) return;
+      const repoId = activeRepoId.current;
+      setActive(null);
       close();
+      void stopServer(repoId);
       setFailure(f);
       setStatus("error");
     };
@@ -88,9 +127,15 @@ export function useIntake(): IntakeState {
     setCached(false);
 
     void (async () => {
+      await stopServer(previous);
+      if (id !== sequence.current) return;
       try {
         const created = await createRepo(v);
-        if (id !== sequence.current) return;
+        if (id !== sequence.current) {
+          void cancelRepo(created.repoId).catch(() => undefined);
+          return;
+        }
+        setActive(created.repoId);
         setCached(created.cached);
         if (created.cached) setStep(2);
 
@@ -119,6 +164,7 @@ export function useIntake(): IntakeState {
           if (id !== sequence.current) return;
           events.close();
           source.current = null;
+          setActive(null);
           setStep(PHASES.length);
           void (async () => {
             try {
@@ -137,18 +183,34 @@ export function useIntake(): IntakeState {
     })();
   };
 
+  const cancel = () => {
+    sequence.current += 1;
+    close();
+    const repoId = activeRepoId.current;
+    setActive(null);
+    void stopServer(repoId);
+    setStatus("idle");
+    setFailure(null);
+    setRepo(null);
+    setStep(0);
+    setCached(false);
+  };
+
   const reset = () => {
     sequence.current += 1;
     close();
+    const repoId = activeRepoId.current;
+    setActive(null);
+    void stopServer(repoId);
     setStatus("idle");
     setFailure(null);
     setRepo(null);
   };
-  return { url, setUrl, status, step, code: failure?.code ?? null, failure, cached, repo, submit, reset };
+  return { url, setUrl, status, step, code: failure?.code ?? null, failure, cached, repo, submit, cancel, reset };
 }
 
 export function IntakePanel({ intake, onOpen }: { intake: IntakeState; onOpen: () => void }) {
-  const { status, step, failure, cached, submit, reset, url, repo } = intake;
+  const { status, step, failure, cached, submit, cancel, reset, url, repo } = intake;
   const app = useApp();
   const repoId = status === "ready" ? repo?.id : undefined;
   const loadInsights = app.loadInsights;
@@ -168,9 +230,14 @@ export function IntakePanel({ intake, onOpen }: { intake: IntakeState; onOpen: (
         >
           {status === "running" && (
             <div className="p-5" role="status" aria-live="polite">
-              <div className="mb-4 flex items-center justify-between">
-                <div className="flex items-center gap-2 text-[13px] text-white/70"><GitBranch size={14} />{url.replace("https://", "")}</div>
-                {cached && <span className="inline-flex h-5 items-center gap-1 rounded-tag bg-white/10 px-1.5 text-[12px] text-white/80"><Zap size={11} />cached · skipping clone</span>}
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2 text-[13px] text-white/70"><GitBranch size={14} className="shrink-0" /><span className="truncate">{url.replace("https://", "")}</span></div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {cached && <span className="inline-flex h-5 items-center gap-1 rounded-tag bg-white/10 px-1.5 text-[12px] text-white/80"><Zap size={11} />cached · skipping clone</span>}
+                  <button type="button" onClick={cancel} className="press inline-flex h-7 items-center gap-1 rounded-control-lg border-[0.5px] border-white/20 bg-white/5 px-2.5 text-[12.5px] text-white/75 hover:bg-white/10 hover:text-white">
+                    <X size={12} />Cancel
+                  </button>
+                </div>
               </div>
               <ol className="space-y-1">
                 {PHASES.map((p, i) => {

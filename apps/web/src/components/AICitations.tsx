@@ -29,6 +29,7 @@ export interface CitationSource {
   snippet?: string;
   type: "sha" | "file";
   value: string;
+  sha?: string;
 }
 
 export interface AnswerPart {

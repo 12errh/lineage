@@ -37,8 +37,13 @@ export const AUTHORS: Record<string, Author> = {};
 
 /** Replaces the roster with authors read from the live repository. */
 export function adoptAuthors(next: Record<string, Author>): void {
-  for (const key of Object.keys(AUTHORS)) delete AUTHORS[key];
+  resetAuthors();
   Object.assign(AUTHORS, next);
+}
+
+/** Empties the roster when switching repositories. */
+export function resetAuthors(): void {
+  for (const key of Object.keys(AUTHORS)) delete AUTHORS[key];
 }
 
 export const fmtAgo = (d: number) => (d <= 1 ? "yesterday" : d < 14 ? `${d} days ago` : d < 60 ? `${Math.round(d / 7)} weeks ago` : `${Math.round(d / 30)} months ago`);

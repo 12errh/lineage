@@ -134,7 +134,11 @@ export function useStream(total: number, key: string, { start = 600, per = 38, e
 export function useOutside(ref: React.RefObject<HTMLElement | null>, onOut: () => void, on = true) {
   useEffect(() => {
     if (!on) return;
-    const h = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onOut(); };
+    const h = (e: PointerEvent) => {
+      const target = e.target as Element | null;
+      if (target?.closest?.("[data-select-panel]")) return;
+      if (ref.current && !ref.current.contains(e.target as Node)) onOut();
+    };
     const k = (e: KeyboardEvent) => { if (e.key === "Escape") onOut(); };
     document.addEventListener("pointerdown", h);
     document.addEventListener("keydown", k);
