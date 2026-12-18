@@ -31,7 +31,7 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 
 - **Runtime is Node.js 22/24/26+, canonical.** Bun 1.4.4 runs the whole stack (Fastify inject + SSE, dependency-cruiser, Vite React build, Vitest) and is allowed for local speed (`bun install`, `bun run dev`), but no code path may depend on Bun, and npm is the judge-facing route.
 - Only `src/server.ts` binds a port. Tests call `buildApp()` and use `app.inject()`.
-- All git access through `util/exec.ts`: `execFile('git', [...args])`, 4-slot concurrency queue, 120 s default timeout, `GIT_TERMINAL_PROMPT=0`.
+- All git access through `util/exec.ts`: `execFile('git', [...args])`, 4-slot concurrency queue, `GIT_TERMINAL_PROMPT=0`; timeouts are off by default (`GIT_TIMEOUT_MS`) and the output buffer is `GIT_MAX_BUFFER_MB` (default 512 MB).
 - All LLM access through `ai/provider.ts`: 45 s timeout, 2 retries with 500 ms/1500 ms backoff, temperature 0.2. JSON is requested in the prompt and parsed locally; one repair retry, no `response_format` field (some providers reject it with `json_validate_failed`).
 - LLM credentials are layered: `.env` is the deployment default, and an optional `PUT /api/settings/llm` override lives in memory. An environment key is used automatically; Settings only overrides fields it supplies. `DELETE /api/settings/llm` clears the override. `health` reports presence, key source (`env` / `settings` / `none`), override state and reachability, never the value.
 - Long operations stream over SSE. Nothing batch-blocks the HTTP thread.
@@ -101,14 +101,14 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 | POST | `/api/repos` | `{url}` → `{repoId, cached}`; starts a clone, or returns the existing id without cloning |
 | GET | `/api/repos/:id/events` | SSE: `phase`, `percent`, `done`, `error`; a ready repo replays `done` immediately |
 | GET | `/api/repos/:id` | summary + status; `commitCount` counts the default branch, `totalCommits`/`branchCount` count all refs |
-| GET | `/api/repos/:id/commits` | `branch, author, since, until, path, q, limit` → nodes + lanes |
+| GET | `/api/repos/:id/commits` | `branch, author, since, until, path, q, limit` → nodes + lanes; full history by default, optional `limit` slices it |
 | GET | `/api/repos/:id/commits/:sha` | detail + file list |
 | GET | `/api/repos/:id/commits/:sha/diff` | `?path=` → patch (max 400 lines, `truncated: true`) |
 | GET | `/api/repos/:id/modules` | graph + externals |
 | POST | `/api/repos/:id/modules/purpose` | `{moduleId}` → purpose prose + citations; structural fallback without AI |
 | GET | `/api/repos/:id/insights` | hotspots, co-change pairs, deterministic learning path |
 | GET | `/api/repos/:id/avatars` | git author name/email → GitHub avatar URL; best-effort, cached, initials fallback |
-| GET | `/api/repos/:id/search` | `?q=&limit=` → ranked commits (subject > author > paths); limit ≤ 50 |
+| GET | `/api/repos/:id/search` | `?q=&limit=` → ranked commits (subject > author > paths); default 20 |
 | POST | `/api/repos/:id/explain/commit` | `{sha}` → SSE progress events → final `{text, citations, mode, confidence, cached}` |
 | POST | `/api/repos/:id/explain/range` | `{from,to}` → SSE progress → summary |
 | POST | `/api/repos/:id/chat` | `{question, scope}` → `{answer, citations, insufficient}` |
@@ -223,11 +223,11 @@ The route emits progress events, then a single final. A missing key or provider 
 
 | Cost | Mitigation |
 |---|---|
-| Clone | Full clone always (the evaluation limit is 50 MB); 180 s timeout. No partial clone: lazy blob fetches would fail offline and break per-commit line counts |
+| Clone | Full clone always; no repository-size cap. Clone timeout is off by default (`CLONE_TIMEOUT_MS`). No partial clone: lazy blob fetches would fail offline and break per-commit line counts |
 | `git log` parse | three passes in parallel; 6.4k commits ≈ 4 s, 100k still seconds |
 | Diff per commit | lazy, per file, on demand |
 | LLM | disk cache keyed by `sha256(model|prompt)`; SSE progress while the provider works; deterministic heuristic when it is unavailable |
-| Rendering | graph capped at 1500 visible commits, with an explicit "showing newest 1500" note |
+| Rendering | no commit cap; every matching commit is returned and rendered. An explicit `limit` request is reported via `truncated` |
 
 ## Security
 
@@ -243,7 +243,7 @@ The route emits progress events, then a single final. A missing key or provider 
 |---|---|
 | No `git` binary | Health check fails; clone returns `GIT_MISSING` with install hint |
 | Private / 404 repo | `PRIVATE` / `NOT_FOUND`, no retry loop |
-| Clone hangs | Killed at 180 s → `TOO_LARGE` with the reason |
+| Clone hangs | If `CLONE_TIMEOUT_MS` is set, killed at that limit → `TOO_LARGE` with the reason; disabled by default |
 | LLM down / no key | Deterministic explanation, labelled `heuristic`; chat answers "AI is unavailable" plus the deterministic facts it *can* state |
 | Evaluation supplies different LLM access | Enter base URL, model and key in Settings (memory only); nothing else changes. No key ⇒ heuristic paths |
 | LLM returns prose, not JSON | One repair retry ("return JSON only"), then heuristic fallback |

@@ -164,6 +164,29 @@ export function makeNodeNextRepo(base: string): string {
   return dir
 }
 
+/** A single-branch history with `count` sequential commits, built in one fast-import pass. */
+export function makeManyCommitsRepo(base: string, count = 1501): string {
+  const dir = join(base, `many-repo-${count}`)
+  mkdirSync(dir, { recursive: true })
+  git(dir, ['init', '-b', 'main'])
+  const chunks: string[] = []
+  const start = Date.UTC(2024, 0, 1) / 1000
+  for (let index = 1; index <= count; index += 1) {
+    const message = `${index}: step ${index}`
+    const content = `value ${index}\n`
+    chunks.push(
+      `commit refs/heads/main\n` +
+        `mark :${index}\n` +
+        `committer Raswar Test <test@raswar.dev> ${start + index} +0000\n` +
+        `data ${Buffer.byteLength(message)}\n${message}\n` +
+        (index > 1 ? `from :${index - 1}\n` : '') +
+        `M 644 inline step.txt\ndata ${Buffer.byteLength(content)}\n${content}\n`,
+    )
+  }
+  execFileSync('git', ['fast-import', '--quiet'], { cwd: dir, input: chunks.join(''), stdio: ['pipe', 'pipe', 'pipe'] })
+  return dir
+}
+
 /** A single-branch history with `count` sequential commits. */
 export function makeLinearRepo(base: string, count = 45): string {
   const dir = join(base, `linear-repo-${count}`)

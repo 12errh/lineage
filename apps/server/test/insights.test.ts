@@ -66,6 +66,12 @@ describe('findCoChanges', () => {
   it('excludes pairs below the co-edit threshold', () => {
     expect(findCoChanges(COMMITS.filter((c) => c.sha !== 'c3'))).toEqual([])
   })
+
+  it('keeps commits that touch more than 200 files', () => {
+    const wide = Array.from({ length: 201 }, (_, index) => file(`src/f${index}.ts`, 1, 0))
+    const pairs = findCoChanges([commit('w1', wide), commit('w2', wide), commit('w3', wide)])
+    expect(pairs.length).toBeGreaterThan(0)
+  })
 })
 
 describe('learningPath', () => {

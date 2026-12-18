@@ -29,9 +29,6 @@ interface DiffQuery {
   path?: string
 }
 
-const MAX_LIMIT = 1500
-const DEFAULT_LIMIT = 1500
-
 function reject(reply: FastifyReply, error: AppError): FastifyReply {
   return reply.code(error.status).send(errorBody(error))
 }
@@ -98,14 +95,14 @@ export async function commitRoutes(app: FastifyInstance, options: { store: RepoS
     if (!snapshot) return reject(reply, new AppError('NOT_FOUND', `unknown repository ${request.params.id}`))
     if (snapshot.status !== 'ready') return reject(reply, new AppError('NOT_READY'))
 
-    const requested = Number(request.query.limit ?? DEFAULT_LIMIT)
-    const limit = Number.isFinite(requested) ? Math.min(MAX_LIMIT, Math.max(1, Math.trunc(requested))) : DEFAULT_LIMIT
-
     const facts = await store.facts(request.params.id)
     if (!facts) return reject(reply, new AppError('NOT_READY'))
 
     const filtered = filterOrder(facts, request.query)
-    const order = filtered.slice(0, limit)
+    const requested = request.query.limit === undefined ? undefined : Number(request.query.limit)
+    const order = requested !== undefined && Number.isFinite(requested)
+      ? filtered.slice(0, Math.max(1, Math.trunc(requested)))
+      : filtered
     const layout = layoutLanes({ commits: facts.commits, order })
     const bySha = new Map(facts.commits.map((commit) => [commit.sha, commit]))
 

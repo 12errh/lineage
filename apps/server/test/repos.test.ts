@@ -144,7 +144,7 @@ describe('POST /api/repos intake', () => {
     }
   })
 
-  it('rejects clones over the 50 MB guard', async () => {
+  it('accepts repositories larger than 50 MB instead of rejecting them', async () => {
     const app = await buildApp()
     const origin = await listen(app)
     try {
@@ -154,8 +154,7 @@ describe('POST /api/repos intake', () => {
       const { repoId } = created.json() as { repoId: string }
       const events = await collectEvents(`${origin}/api/repos/${repoId}/events`)
       const last = events.at(-1)
-      expect(last?.event).toBe('error')
-      expect(last?.data.error).toMatchObject({ code: 'TOO_LARGE' })
+      expect(last?.event).toBe('done')
     } finally {
       await app.close()
     }

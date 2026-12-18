@@ -6,8 +6,6 @@ import { AppError } from '../errors'
 import { execGit } from '../util/exec'
 import type { ParsedRepo } from './url'
 
-export const CLONE_TIMEOUT_MS = 180_000
-
 export interface CloneResult {
   defaultBranch: string
   sizeBytes: number
@@ -83,16 +81,20 @@ export async function cloneRepo(
   onPhase({ phase: 'cloning' })
 
   let stderr = ''
+  const timeoutMs = config().cloneTimeoutMs
   const clone = new Promise<void>((resolve, reject) => {
     const child = spawn('git', ['clone', '--progress', '--', cloneSource(parsed), dir], {
       env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
       stdio: ['ignore', 'ignore', 'pipe'],
     })
 
-    const timer = setTimeout(() => {
-      child.kill('SIGKILL')
-      reject(new AppError('TOO_LARGE', 'clone exceeded 180 s'))
-    }, CLONE_TIMEOUT_MS)
+    let timer: NodeJS.Timeout | undefined
+    if (timeoutMs > 0) {
+      timer = setTimeout(() => {
+        child.kill('SIGKILL')
+        reject(new AppError('TOO_LARGE', `clone exceeded ${Math.round(timeoutMs / 1000)} s`))
+      }, timeoutMs)
+    }
 
     child.stderr.setEncoding('utf8')
     child.stderr.on('data', (chunk: string) => {
@@ -125,10 +127,8 @@ export async function cloneRepo(
     throw error
   }
 
-  const limit = config().maxRepoBytes
   try {
     const sizeBytes = await directorySize(dir)
-    if (sizeBytes > limit) throw new AppError('TOO_LARGE', `${Math.round(sizeBytes / 1024 / 1024)} MB`)
 
     const defaultBranch = await execGit(['-C', dir, 'symbolic-ref', '--short', 'HEAD'])
     const commitCount = Number(await execGit(['-C', dir, 'rev-list', '--count', '--all']))

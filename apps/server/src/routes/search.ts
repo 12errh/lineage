@@ -13,7 +13,6 @@ interface SearchQuery {
 }
 
 const DEFAULT_LIMIT = 20
-const MAX_LIMIT = 50
 
 function reject(reply: FastifyReply, error: AppError): FastifyReply {
   return reply.code(error.status).send(errorBody(error))
@@ -31,7 +30,7 @@ export async function searchRoutes(app: FastifyInstance, options: { store: RepoS
     if (!query) return reject(reply, new AppError('BAD_REQUEST', 'q query parameter is required'))
 
     const requested = Number(request.query.limit ?? DEFAULT_LIMIT)
-    const limit = Number.isFinite(requested) ? Math.min(MAX_LIMIT, Math.max(1, Math.trunc(requested))) : DEFAULT_LIMIT
+    const limit = Number.isFinite(requested) ? Math.max(1, Math.trunc(requested)) : DEFAULT_LIMIT
 
     const results = await store.search(request.params.id, query, limit)
     if (!results) return reject(reply, new AppError('NOT_READY'))

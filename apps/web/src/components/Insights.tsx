@@ -215,7 +215,7 @@ export default function Insights() {
               {pairs.map((pair, i) => <PairCard key={pair.a + pair.b} pair={pair} index={i} onOpen={() => selectCommit(pair.sha, pair.a)} />)}
             </ul>
           )}
-          <p className="mt-3 text-[10.5px] leading-4 text-ink-4">Measured across commits that changed 2–200 files. Import edges are shown in Modules.</p>
+          <p className="mt-3 text-[10.5px] leading-4 text-ink-4">Measured across commits that changed 2 or more files. Import edges are shown in Modules.</p>
         </motion.section>
 
         <motion.section {...card(2)} className="shadow-card mt-4 rounded-[16px] border-[0.5px] border-line bg-surface p-5">

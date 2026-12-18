@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { config } from '../config'
 
 export class ExecError extends Error {
   readonly code: string
@@ -78,7 +79,8 @@ const gitLimiter = createLimiter(4)
  * Resolves with trimmed stdout; rejects with ExecError carrying git's stderr.
  */
 export function execGit(args: string[], options: ExecOptions = {}): Promise<string> {
-  const { cwd, timeoutMs = 120_000, maxBuffer = 64 * 1024 * 1024 } = options
+  const cfg = config()
+  const { cwd, timeoutMs = cfg.gitTimeoutMs, maxBuffer = cfg.gitMaxBufferBytes } = options
 
   return gitLimiter.run(() => {
     const { promise, resolve, reject } = Promise.withResolvers<string>()
@@ -87,7 +89,7 @@ export function execGit(args: string[], options: ExecOptions = {}): Promise<stri
       args,
       {
         ...(cwd ? { cwd } : {}),
-        timeout: timeoutMs,
+        ...(timeoutMs > 0 ? { timeout: timeoutMs } : {}),
         maxBuffer,
         encoding: 'utf8',
         env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },

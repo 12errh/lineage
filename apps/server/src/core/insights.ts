@@ -5,7 +5,6 @@ const LOCKFILES = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$/
 const HOTSPOT_LIMIT = 8
 const COCHANGE_LIMIT = 6
 const MIN_CO_EDITS = 3
-const MAX_FILES_PER_COMMIT = 200
 
 /** Files ranked by churn (lines added + removed) over non-merge commits. */
 export function findHotspots(commits: CommitFact[], limit = HOTSPOT_LIMIT): Hotspot[] {
@@ -55,7 +54,7 @@ export function findCoChanges(commits: CommitFact[], minimum = MIN_CO_EDITS, lim
   const pairs = new Map<string, { n: number; sha: string }>()
 
   for (const commit of commits) {
-    if (commit.isMerge || commit.files.length < 2 || commit.files.length > MAX_FILES_PER_COMMIT) continue
+    if (commit.isMerge || commit.files.length < 2) continue
     const paths = [...new Set(commit.files.map((file) => file.path).filter((path) => !LOCKFILES.test(path)))].sort()
     for (const path of paths) edits.set(path, (edits.get(path) ?? 0) + 1)
     for (let i = 0; i < paths.length; i += 1) {

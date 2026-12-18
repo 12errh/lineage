@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { buildApp } from '../src/app'
 import { buildFacts } from '../src/core/gitFacts'
 import { layoutLanes } from '../src/core/lanes'
-import { makeMergeRepo } from './fixtures/makeRepo'
+import { makeManyCommitsRepo, makeMergeRepo } from './fixtures/makeRepo'
 
 let base: string
 let repoPath: string
@@ -35,11 +35,11 @@ async function listen(): Promise<{ url: string; close: () => Promise<void> }> {
   return { url: `http://127.0.0.1:${address.port}`, close: () => app.close() }
 }
 
-async function openRepo(url: string): Promise<string> {
+async function openRepo(url: string, path = repoPath): Promise<string> {
   const response = await fetch(`${url}/api/repos`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ url: `file://${repoPath}` }),
+    body: JSON.stringify({ url: `file://${path}` }),
   })
   const body = (await response.json()) as { repoId?: string }
   if (!body.repoId) throw new Error(`no repo id: ${JSON.stringify(body)}`)
@@ -104,7 +104,25 @@ describe('GET /api/repos/:id/commits', () => {
     }
   })
 
-  it('caps the graph at the newest rows and reports truncation', async () => {
+  it('returns every commit when history exceeds the old 1500-commit cap', async () => {
+    const server = await listen()
+    try {
+      const manyPath = makeManyCommitsRepo(base, 1501)
+      const repoId = await openRepo(server.url, manyPath)
+
+      const response = await fetch(`${server.url}/api/repos/${repoId}/commits`)
+      const body = (await response.json()) as CommitsResponse
+
+      expect(body.total).toBe(1501)
+      expect(body.shown).toBe(1501)
+      expect(body.truncated).toBe(false)
+      expect(body.rows).toHaveLength(1501)
+    } finally {
+      await server.close()
+    }
+  })
+
+  it('caps the graph at the newest rows when an explicit limit is requested', async () => {
     const server = await listen()
     try {
       const repoId = await openRepo(server.url)

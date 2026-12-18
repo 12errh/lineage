@@ -71,7 +71,7 @@ Slices 0–10 are the **shippable core**. 11–13 are required by the spec. 14 i
 - `INVALID_URL`, `EMPTY`, `NOT_FOUND` each return their code (fixtures: a bare repo with zero commits, a missing path).
 - Second POST for the same URL returns the cached repo without re-cloning.
 
-**Build:** URL parser, `repoStore`, `clone.ts` (timeout, size guard, `GIT_TERMINAL_PROMPT=0`), SSE endpoint, intake UI with progress.
+**Build:** URL parser, `repoStore`, `clone.ts` (full clone, optional timeout, `GIT_TERMINAL_PROMPT=0`), SSE endpoint, intake UI with progress.
 **Demo:** paste a URL, watch phases, land on "ready".
 **Fixture:** `makeRepo.ts` builds repos in a tmp dir; `ALLOW_LOCAL_REPOS=1` in tests only.
 

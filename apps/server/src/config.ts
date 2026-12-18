@@ -11,7 +11,9 @@ export interface LlmConfig {
 export interface Config {
   port: number
   cacheDir: string
-  maxRepoBytes: number
+  cloneTimeoutMs: number
+  gitTimeoutMs: number
+  gitMaxBufferBytes: number
   llm: LlmConfig
 }
 
@@ -43,17 +45,24 @@ export function llmKeySource(): 'env' | 'settings' | 'none' {
   return config().llm.apiKey !== '' ? 'env' : 'none'
 }
 
+function nonNegative(value: string | undefined, fallback: number): number {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback
+}
+
 /**
  * Read configuration from the environment on every call so tests (and the
  * Settings override) can change it without a restart.
  */
 export function config(): Config {
   const cacheDir = process.env.CACHE_DIR?.trim()
-  const repoMb = Number(process.env.MAX_REPO_MB ?? 50)
+  const gitBufferMb = nonNegative(process.env.GIT_MAX_BUFFER_MB, 512)
   return {
     port: Number(process.env.PORT ?? 8787),
     cacheDir: cacheDir ? resolve(cacheDir) : join(homedir(), '.cache', 'raswar'),
-    maxRepoBytes: (Number.isFinite(repoMb) && repoMb > 0 ? repoMb : 50) * 1024 * 1024,
+    cloneTimeoutMs: nonNegative(process.env.CLONE_TIMEOUT_MS, 0),
+    gitTimeoutMs: nonNegative(process.env.GIT_TIMEOUT_MS, 0),
+    gitMaxBufferBytes: (gitBufferMb > 0 ? gitBufferMb : 512) * 1024 * 1024,
     llm: {
       baseUrl: (process.env.LLM_BASE_URL?.trim() || 'https://api.groq.com/openai/v1').replace(/\/+$/, ''),
       apiKey: process.env.LLM_API_KEY?.trim() ?? '',

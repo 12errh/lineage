@@ -1,13 +1,10 @@
-import { readFile, readdir, stat } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
 import { extname, join, posix } from 'node:path'
 import type { ExternalPackage, ModuleEdge, ModuleEvidence, ModuleGraph, ModuleInfo, UnsupportedLanguage } from '@raswar/shared'
 
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', 'vendor', '.venv', 'venv', '__pycache__', 'target', 'coverage', '.next', 'out', '.git'])
 const JS_EXTS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'])
 const TS_EXTS = ['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']
-const MAX_FILES = 20_000
-const MAX_FILE_BYTES = 1024 * 1024
-const READ_BUDGET = 64 * 1024 * 1024
 
 const UNSUPPORTED_LANG: Record<string, string> = {
   '.rb': 'Ruby',
@@ -70,7 +67,6 @@ async function walk(root: string): Promise<SourceFile[]> {
       } else if (entry.isFile()) {
         const ext = extname(entry.name).toLowerCase()
         if (ext) out.push({ path: child, ext })
-        if (out.length >= MAX_FILES) return out
       }
     }
   }
@@ -255,14 +251,10 @@ export async function buildModuleGraph(root: string): Promise<ModuleGraph> {
   const jsFiles = new Set(files.filter((file) => JS_EXTS.has(file.ext)).map((file) => file.path))
   const pyFiles = new Set(files.filter((file) => file.ext === '.py').map((file) => file.path))
   const pyModules = pyModuleMap(pyFiles)
-  let budget = READ_BUDGET
 
   for (const file of files) {
     if (!JS_EXTS.has(file.ext) && file.ext !== '.py' && file.ext !== '.java' && !/(tsconfig|jsconfig)[\w.-]*\.json$/.test(file.path)) continue
     try {
-      const info = await stat(join(root, file.path))
-      if (info.size > MAX_FILE_BYTES || info.size > budget) continue
-      budget -= info.size
       contents.set(file.path, await readFile(join(root, file.path), 'utf8'))
     } catch {
       // Unreadable files are still listed; they just carry no evidence.

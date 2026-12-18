@@ -25,8 +25,8 @@ Each criterion is written so it can become a test. **✱** marks a point judges 
 - [ ] Retrieves source **and full Git history** — not the GitHub API's file tree.
 - [ ] Processes the repository **live from the URL**; the only pre-existing state is a cache of that same URL. No analysis ships with the app.
 - [ ] Shows progress during clone and parse (phase, percentage where known).
-- [ ] Rejects with a distinct, human message: invalid URL · not found · inaccessible/private · empty · oversized · network failure · `git` missing.
-- [ ] Supports the evaluation limits (100 commits/branch, 10 branches, 50 MB) and **discloses every stricter limit**: the 1500-commit render cap and the 180 s processing budget.
+- [ ] Rejects with a distinct, human message: invalid URL · not found · inaccessible/private · empty · clone timeout · network failure · `git` missing.
+- [ ] Supports repositories beyond the evaluation envelope (100 commits/branch, 10 branches, 50 MB) with **no repository-size or commit-count cap**.
 - [ ] ✱ A repository becomes explorable from the URL alone, in under 5 minutes.
 - [ ] Second visit to the same URL is instant (disk cache).
 
@@ -35,7 +35,7 @@ Each criterion is written so it can become a test. **✱** marks a point judges 
 - [ ] ✱ Real DAG from Git: commits ordered topologically, branch lanes visible, **merge commits show all parents and the converging edges**.
 - [ ] Covers **all branches**, not only the default.
 - [ ] Branch names and tips labelled; unmerged branches visible.
-- [ ] When the 1500-commit render cap applies, the UI says so instead of silently truncating.
+- [ ] Never silently truncates history: all matching commits are returned by default; an explicit request limit is reported as truncated.
 - [ ] Selecting a commit shows author, date, message (subject + body), and changed files with ± line counts.
 - [ ] ✱ At least one navigation aid: **filter** (branch / author / date / path) or page. We ship filter *and* search.
 - [ ] A commit list or plain timeline is **not** sufficient — the graph is the requirement.
@@ -126,7 +126,7 @@ Source, `README.md` with setup and run instructions, a **2–3 minute demo video
 | `NOT_FOUND` | 404 from GitHub / clone fails "not found" | "Repository not found, or it has been renamed." |
 | `PRIVATE` | Auth required | "This repository is private. Lineage only reads public repositories." |
 | `EMPTY` | No commits | "This repository has no commits yet." |
-| `TOO_LARGE` | >50 MB or clone timeout | "This repository exceeds the 50 MB evaluation limit." |
+| `TOO_LARGE` | Clone exceeds optional `CLONE_TIMEOUT_MS` | "The repository clone timed out." |
 | `GIT_MISSING` | `git` not on PATH | "Git is not installed or not on PATH." |
 | `NETWORK` | Offline / DNS | "Couldn't reach GitHub. Check the connection and retry." |
 | `LLM_UNAVAILABLE` | No key / 5xx / timeout | Deterministic fallback, labelled as such. Never blocks. |

@@ -12,7 +12,7 @@ const TITLES: Record<string, string> = {
   NOT_FOUND: "We couldn't find that repository",
   PRIVATE: "That repository is private",
   EMPTY: "This repository has no commits yet",
-  TOO_LARGE: "This repository is too large",
+  TOO_LARGE: "The repository clone timed out",
   GIT_MISSING: "Git is missing on the server",
   NETWORK: "The connection dropped",
   BAD_REQUEST: "The request was malformed",

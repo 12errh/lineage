@@ -46,8 +46,8 @@ const TAXONOMY: Record<ErrorCode, ErrorSpec> = {
   },
   TOO_LARGE: {
     status: 413,
-    message: 'This repository exceeds the 50 MB evaluation limit.',
-    hint: 'Try a smaller repository.',
+    message: 'The repository clone timed out.',
+    hint: 'Retry, or set CLONE_TIMEOUT_MS in .env (0 disables the timeout).',
   },
   GIT_MISSING: {
     status: 500,
