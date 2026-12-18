@@ -45,6 +45,10 @@ export async function getRepo(repoId: string): Promise<RepoSnapshot> {
   return body(await fetch(`/api/repos/${encodeURIComponent(repoId)}`))
 }
 
+export async function deepenRepo(repoId: string): Promise<RepoSnapshot> {
+  return body(await fetch(`/api/repos/${encodeURIComponent(repoId)}/deepen`, { method: 'POST' }))
+}
+
 export async function cancelRepo(repoId: string): Promise<{ cancelled: boolean }> {
   return body(await fetch(`/api/repos/${encodeURIComponent(repoId)}/cancel`, { method: 'POST' }))
 }
@@ -190,4 +194,5 @@ export interface RepoSnapshot {
   commitCount?: number
   totalCommits?: number
   branchCount?: number
+  shallow?: boolean
 }

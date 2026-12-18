@@ -233,7 +233,8 @@ export function Inspector() {
     : [];
   const fileCount = state?.status === "ready" ? files.length : (c.stats?.files ?? 0);
   const enriched = state?.status === "ready" ? { ...c, files } : c;
-  const s = stats(c);
+  const knownStats = c.stats !== undefined || state?.status === "ready";
+  const s = stats(enriched);
 
   return (
     <aside className="flex h-full min-h-0 flex-col" aria-label="Commit inspector">
@@ -264,15 +265,16 @@ export function Inspector() {
             )}
 
             <div className="mt-4 grid grid-cols-3 gap-2">
-              {[["Files", s.files, "text-ink"], ["Added", `+${s.add}`, "text-ok"], ["Removed", `−${s.del}`, "text-err"]].map(([k, v, cl]) => (
+              {[["Files", knownStats ? s.files : "…", "text-ink"], ["Added", knownStats ? `+${s.add}` : "…", "text-ok"], ["Removed", knownStats ? `−${s.del}` : "…", "text-err"]].map(([k, v, cl]) => (
                 <div key={k as string} className="rounded-control-lg bg-hover px-3 py-2"><div className={cn("text-[17px] leading-6 font-semibold tracking-[-0.02em] tabular-nums", cl as string)}>{v}</div><div className="text-[11.5px] text-ink-3">{k}</div></div>
               ))}
             </div>
-            <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-hover"><motion.span className="bg-ok" initial={{ width: 0 }} animate={{ width: `${(s.add / (s.add + s.del || 1)) * 100}%` }} transition={SPRING} /><span className="flex-1 bg-err" /></div>
+            <div className="mt-2 flex h-1.5 overflow-hidden rounded-full bg-hover"><motion.span className="bg-ok" initial={{ width: 0 }} animate={{ width: `${knownStats ? (s.add / (s.add + s.del || 1)) * 100 : 0}%` }} transition={SPRING} /><span className="flex-1 bg-err" /></div>
 
             {c.isMerge && (
               <div className="mt-3 flex items-start gap-2 rounded-control-lg bg-info-soft px-3 py-2 text-[12.5px] leading-[18px] text-info">
-                <GitMerge size={14} className="mt-px shrink-0" />Counts and files are the <strong className="font-semibold">first-parent diff</strong> — exactly what {c.parents[0]} gained from this merge.
+                <GitMerge size={14} className="mt-px shrink-0" />
+                <span>Counts and files are the <strong className="font-semibold">first-parent diff</strong> — exactly what <span className="font-mono">{c.parents[0]?.slice(0, 7)}</span> gained from this merge.</span>
               </div>
             )}
             <Segmented className="mt-4" value={tab} onChange={setTab} options={[{ v: "explain", label: <span className="inline-flex items-center gap-1.5"><Sparkles size={12} />Explain</span> }, { v: "files", label: `Files · ${fileCount}` }]} />

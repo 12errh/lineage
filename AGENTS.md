@@ -112,7 +112,7 @@ Rules that keep this honest:
 
 ## Current state
 
-Slices 0–15 are green (`npm run verify`: 25 test files, 169 tests). The Lineage
+Slices 0–15 are green (`npm run verify`: 26 test files, 173 tests). The Lineage
 design prototype is installed under `apps/web`; intake, graph, inspector, filters,
 palette, modules, insights, range summaries, settings, scoped chat and global chat
 read the real API. Submission artifacts are under `docs/submission/`. See

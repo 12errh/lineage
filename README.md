@@ -103,6 +103,11 @@ Copy `.env.example` to `.env` to set deployment defaults:
 | `CLONE_TIMEOUT_MS` | `0` (off) | Optional hard timeout for `git clone`. |
 | `GIT_TIMEOUT_MS` | `0` (off) | Optional timeout for individual git commands. |
 | `GIT_MAX_BUFFER_MB` | `512` | Max stdout buffer for one git command. |
+| `LARGE_REPO_SIZE_KB` | `450000` | GitHub-reported size above which Lineage uses a shallow, blobless partial clone. |
+| `SHALLOW_DEPTH` | `50` | Initial shallow history window; **Load older history** deepens by this amount. |
+| `CLONE_MAX_MB` | `450` | Abort a full remote clone past this size and fall back to the shallow clone. |
+| `META_COMMIT_THRESHOLD` | `10000` | Histories above this count use metadata-only facts; bodies and diffs load on demand. |
+| `INSIGHTS_WINDOW` | `4000` | Recent non-merge commits analysed for insights on metadata-only repositories. |
 | `LLM_BASE_URL` | `https://api.groq.com/openai/v1` | Any OpenAI-compatible base URL. |
 | `LLM_MODEL` | `openai/gpt-oss-120b` | Default model. |
 | `LLM_API_KEY` | empty | Deployment key; Settings can override at runtime without writing to disk. |
@@ -125,12 +130,19 @@ Every AI answer passes a citation verifier before it reaches the UI. A citation 
 
 ## Scale and limits
 
-- **No repository-size or commit-count cap.** Every commit from every branch is parsed and accessible. The web client fetches history in pages of 500 (`limit` + `offset`) and virtualizes the commit list and SVG graph, so large histories stay responsive. The API returns the full filtered history by default; pass `limit` and `offset` to page it.
-- **Analysis is cancellable.** The landing page exposes **Cancel** during clone/facts extraction; reloading the page also cancels the in-flight clone, and the server reaps orphaned analyses when their SSE listener disconnects. Git children are killed through `AbortSignal` and partial cache directories are removed, so the next URL starts immediately.
-- **Range summaries scale.** SSE progress is throttled for deep ranges, closing the dialog aborts the server work, and the embedded commit/merge lists are capped at 500/50 with full `count`/`mergeCount` and `commitsTruncated` preserved.
+The production Railway service runs on the **Free plan: 512 MB RAM, 1 GB ephemeral disk, 1 vCPU** (GitHub-reported repository size is checked only to choose the clone strategy). Lineage now adapts to those limits instead of failing on large repositories:
+
+- **Small and medium repositories** (reported size ≤ 450 MB, e.g. `expressjs/express`, `git/git`) are full-cloned. Analysis is still metadata-only above `META_COMMIT_THRESHOLD` (10,000 commits): one `git log` pass reads commit metadata (SHA, parents, author, date, subject) without loading every per-commit diff. The web client pages 500 rows at a time and virtualizes rows/SVG edges.
+- **Oversized repositories** (reported size > 450 MB, e.g. `torvalds/linux`, 6.5 GB) use a **shallow, blobless partial clone** (`--bare --filter=blob:none --depth=50 --single-branch --no-tags`). The initial history window is ~10k commits / ~45 MB on disk. The graph is labelled **recent window** and **Load older history** deepens the window in steps via `POST /api/repos/:id/deepen`; the server reports `shallow: true` so the UI never pretends a shallow window is the full history.
+- **Commit detail, diffs and explanations load on demand:** for metadata-only repositories, `GET /commits/:sha`, `GET /commits/:sha/diff` and commit explanations fetch the body and first-parent file list for that one commit (partial clones lazy-fetch only the needed blobs). Per-row line stats are hidden on the graph until loaded (`statsAvailable: false`).
+- **Filters and search stay fast:** branch/author/date/text filters run over metadata; path filters use a literal case-insensitive git pathspec (`git log --full-history -- <path>`) rather than rendering every changed path. Superseded filter requests are aborted on the client disconnect.
+- **Insights on large histories** stream one `git log --numstat` pass over the most recent `INSIGHTS_WINDOW` (4,000) non-merge commits and cap pair generation for commits touching >200 files, so memory stays bounded under 512 MB. Shallow partial repositories return the deterministic empty insights with the structural reading path unavailable instead of lazily fetching hundreds of blobs.
+- **Range summaries on metadata-only histories** report exact commit/merge/author counts, themes and merge samples from metadata; file-level churn is explicitly marked as not computed for that view, and per-chunk LLM map-reduce is skipped for very large ranges or when file lists are unavailable.
+- **Module graph on partial clones** lists files, modules and unsupported language counts from the tree without fetching every source blob; full clones keep full import analysis.
+- **Analysis is cancellable.** The landing page exposes **Cancel** during clone/facts extraction; reloading the page also cancels the in-flight clone, and the server reaps orphaned analyses when their SSE listener disconnects. Git children are killed through `AbortSignal` and partial cache directories are removed, so the next URL starts immediately. No-space/out-of-memory clone failures are reported as `TOO_LARGE`, not as a misleading network error.
 - **Timeouts are off by default.** Set `CLONE_TIMEOUT_MS` / `GIT_TIMEOUT_MS` in `.env` only if you want a guard; `GIT_MAX_BUFFER_MB` raises the stdout buffer for very large histories.
 - **Import analysis** covers JavaScript/TypeScript, Python and Java. Other languages degrade to folder structure with a visible "unsupported" note. The module map describes the **default branch** only.
-- **AI limits are intentional and disclosed:** long diffs are truncated with a "not analysed" note, and prompt evidence packs are bounded. Chat and explanations prefer "not enough information" to a guessed citation.
+- **AI limits are intentional and disclosed:** long diffs are truncated with a "not analysed" note, prompt evidence packs are bounded, and range map-reduce is skipped above 40 chunks. Chat and explanations prefer "not enough information" to a guessed citation.
 
 ## API
 
@@ -141,10 +153,11 @@ All routes live under `/api`. Errors use `{ error: { code, message, hint } }`.
 | GET | `/api/health` | Node, git version, LLM status and cache directory. |
 | POST | `/api/repos` | `{ url }` → `{ repoId, cached }`; starts a clone or returns the cached id. |
 | POST | `/api/repos/:id/cancel` | Aborts an in-progress clone/facts run, kills git children, and removes the partial cache. |
+| POST | `/api/repos/:id/deepen` | Fetches one more shallow window for a partial clone and rebuilds metadata facts. |
 | GET | `/api/repos/:id/events` | SSE progress: `phase`, `percent`, `done`, `error`. |
 | GET | `/api/repos/:id` | Repository snapshot, commit/branch counts and status. |
 | GET | `/api/repos/:id/authors` | Canonical author roster (name, email) for the filter and palette. |
-| GET | `/api/repos/:id/commits` | Graph rows, lanes, refs, `oldestSha`; filters `q, branch, author, path, since, until`; paging `limit, offset`. |
+| GET | `/api/repos/:id/commits` | Graph rows, lanes, refs, `oldestSha`, `shallow`; filters `q, branch, author, path, since, until`; paging `limit, offset`. Metadata-only rows set `statsAvailable: false` and load stats with commit detail. |
 | GET | `/api/repos/:id/commits/:sha` | Commit detail with file list. |
 | GET | `/api/repos/:id/commits/:sha/diff?path=` | Lazy unified patch for one file. |
 | GET | `/api/repos/:id/search?q=` | Ranked commit search. |

@@ -14,7 +14,7 @@ function useMedia(q: string) {
 }
 
 function FilterBar({ shown, total }: { shown: number; total: number }) {
-  const { filters, setFilters, resetFilters, setRange, branches, authors } = useApp();
+  const { filters, setFilters, resetFilters, setRange, branches, authors, repo, deepening, deepenHistory } = useApp();
   const active = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
   return (
     <div className="shrink-0 space-y-2 px-4 pt-4 pb-2">
@@ -45,6 +45,14 @@ function FilterBar({ shown, total }: { shown: number; total: number }) {
           )}
         </AnimatePresence>
         <span className="ml-auto flex items-center gap-2 text-[12.5px] text-ink-3" aria-live="polite">
+          {repo?.shallow && (
+            <>
+              <span className="rounded-tag bg-info-soft px-1.5 py-0.5 text-[10.5px] font-medium text-info" title="Very large repositories are shown as a recent shallow history window to fit server storage limits.">recent window</span>
+              <Button size="sm" variant="ghost" onClick={() => void deepenHistory()} disabled={deepening}>
+                {deepening ? "Loading older history…" : "Load older history"}
+              </Button>
+            </>
+          )}
           <span className="tabular-nums">{shown} of {total} commits</span>
           <span className="hidden items-center gap-1 xl:flex"><Kbd>j</Kbd><Kbd>k</Kbd>navigate</span>
         </span>

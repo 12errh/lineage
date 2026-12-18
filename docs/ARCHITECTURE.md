@@ -103,11 +103,12 @@ One process. No database. No queue. Every expensive artefact is a JSON file on d
 | GET | `/api/settings/llm/models` | Live model ids from the configured provider |
 | POST | `/api/repos` | `{url}` → `{repoId, cached}`; starts a clone, or returns the existing id without cloning |
 | POST | `/api/repos/:id/cancel` | Abort an in-progress clone/facts run (`AbortSignal`), kill git children, remove the partial cache; `{cancelled}` |
+| POST | `/api/repos/:id/deepen` | Fetch one more shallow history window (`--deepen=SHALLOW_DEPTH`) for a partial clone, rebuild metadata facts, return the refreshed snapshot |
 | GET | `/api/repos/:id/events` | SSE: `phase`, `percent`, `done`, `error`; a ready repo replays `done` immediately |
 | GET | `/api/repos/:id` | summary + status; `commitCount` counts the default branch, `totalCommits`/`branchCount` count all refs |
 | GET | `/api/repos/:id/authors` | canonical author roster (name, email) from facts, ordered by commit count |
-| GET | `/api/repos/:id/commits` | `branch, author, since, until, path, q, limit, offset` → nodes + lanes + `oldestSha`; full history by default, `limit` + `offset` page it with stable global lanes |
-| GET | `/api/repos/:id/commits/:sha` | detail + file list |
+| GET | `/api/repos/:id/commits` | `branch, author, since, until, path, q, limit, offset` → nodes + lanes + `oldestSha` + `shallow`; metadata rows report `statsAvailable: false`; full history by default, `limit` + `offset` page it with stable global lanes |
+| GET | `/api/repos/:id/commits/:sha` | detail + file list; metadata-only repos load body and first-parent file stats for this commit on demand |
 | GET | `/api/repos/:id/commits/:sha/diff` | `?path=` → patch (max 400 lines, `truncated: true`) |
 | GET | `/api/repos/:id/modules` | graph + externals |
 | POST | `/api/repos/:id/modules/purpose` | `{moduleId}` → purpose prose + citations; structural fallback without AI |
@@ -228,13 +229,17 @@ The route emits progress events, then a single final. A missing key or provider 
 
 | Cost | Mitigation |
 |---|---|
-| Clone | Full clone always; no repository-size cap. Clone timeout is off by default (`CLONE_TIMEOUT_MS`). No partial clone: lazy blob fetches would fail offline and break per-commit line counts |
-| `git log` parse | three passes in parallel; 6.4k commits ≈ 4 s, 100k still seconds |
-| Diff per commit | lazy, per file, on demand |
-| LLM | disk cache keyed by `sha256(model|prompt)`; SSE progress while the provider works; deterministic heuristic when it is unavailable |
-| Rendering | no commit cap; every matching commit is reachable. The UI pages requests (500 rows), virtualizes rows/SVG edges, and reports partial pages via `truncated`/`offset` |
-| Range summary | map-reduce progress is throttled; client abort stops further LLM calls; embedded lists capped with total counts preserved |
-| Filters | web loads all branch refs and the full canonical author roster independently of the 500-commit page; citations/search hits outside loaded pages resolve through `/commits/:sha` |
+| Clone | Repos with GitHub-reported size ≤ `LARGE_REPO_SIZE_KB` (450 MB) are full-cloned; larger repos (Linux kernel 6.5 GB) use `--bare --filter=blob:none --depth=SHALLOW_DEPTH --single-branch --no-tags`, keeping ~10k commits in ~45 MB. A remote clone exceeding `CLONE_MAX_MB` aborts and falls back to the shallow clone. |
+| Clone memory/disk failures | Disk-full/OOM clone errors map to `TOO_LARGE` instead of `NETWORK`; `CLONE_TIMEOUT_MS` remains opt-in. |
+| `git log` parse (≤ 10k commits) | Three passes (`buildFacts`) with full body/diff facts and `facts.json` cache; cached on disk. |
+| Metadata-only facts (> 10k commits or shallow partial) | One `git log` metadata pass (`buildMetaFacts`) with no diff stream and no giant facts file. 86k commits (git/git) ≈ 17 MB log, ~5 s, ~100 MB heap; Linux shallow 10k ≈ 4 s. |
+| Diff per commit | Full facts keep per-commit files; metadata mode loads body + first-parent `--numstat --raw` for one commit on demand (partial clones lazy-fetch only needed blobs). |
+| Large-repo insights | Streams one `git log --numstat` pass over the most recent `INSIGHTS_WINDOW` (4,000) non-merge commits; pair generation skipped for commits touching >200 files; shallow partial repos return empty hotspots/co-changes instantly instead of lazy blob fetches. |
+| LLM | disk cache keyed by `sha256(model|prompt)`; SSE progress while the provider works; deterministic heuristic when it is unavailable; range map-reduce skipped above 40 chunks or when file lists are unavailable |
+| Rendering | no commit cap; every matching commit is reachable. The UI pages requests (500 rows), virtualizes rows/SVG edges, hides unknown per-row stats, and reports partial pages via `truncated`/`offset`. Shallow windows show a **recent window** badge and **Load older history** action. |
+| Range summary | metadata-only histories report exact counts/themes/authors/merges with an explicit "file-level churn not computed" note and risk "Not assessed"; client abort stops resolve/map-reduce; embedded lists capped (500 commits / 50 merges) with full counts preserved |
+| Filters | web loads all branch refs and the full canonical author roster independently of the 500-commit page; metadata path filters use literal case-insensitive git pathspec `git log --full-history -- <path>` (fast tree pruning) and abort superseded requests on disconnect; citations/search hits outside loaded pages resolve through `/commits/:sha` |
+| Modules | Full clones use dependency-cruiser + source reads; shallow partial clones list the tree (`ls-tree`) for modules/unsupported counts without per-file blob fetches |
 
 ## Security
 
@@ -251,6 +256,8 @@ The route emits progress events, then a single final. A missing key or provider 
 | No `git` binary | Health check fails; clone returns `GIT_MISSING` with install hint |
 | Private / 404 repo | `PRIVATE` / `NOT_FOUND`, no retry loop |
 | Clone hangs / user cancels | `POST /cancel` or a disconnected SSE listener aborts the clone/facts `AbortSignal`, kills git children, cleans the cache; the next URL can start immediately |
+| Repository exceeds host RAM/disk | Large repos switch to shallow blobless partial clone + metadata-only facts; disk-full/OOM clone failures return `TOO_LARGE`; Railway Free is 512 MB RAM / 1 GB ephemeral disk |
+| Shallow history limit | Snapshot and commits responses carry `shallow: true`; UI labels `recent window` and `POST /deepen` fetches older generations in steps; no silent truncation |
 | LLM down / no key | Deterministic explanation, labelled `heuristic`; chat answers "AI is unavailable" plus the deterministic facts it *can* state |
 | Evaluation supplies different LLM access | Enter base URL, model and key in Settings (memory only); nothing else changes. No key ⇒ heuristic paths |
 | LLM returns prose, not JSON | One repair retry ("return JSON only"), then heuristic fallback |

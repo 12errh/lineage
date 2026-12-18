@@ -156,7 +156,7 @@ export function RangeDialog() {
               {state === "done" && res && (
                 <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={SPRING} className="mt-4 max-h-[48vh] space-y-5 overflow-y-auto pr-1">
                   <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-                    <Tag tone="brand"><Sparkles size={11} />{res.mode === "single-pass" ? "single pass" : `map-reduce · ${res.chunks} chunks`}</Tag>
+                    <Tag tone="brand"><Sparkles size={11} />{res.mode === "single-pass" ? "single pass" : res.aiMode === "ai" ? `map-reduce · ${res.chunks} chunks` : "map-reduce"}</Tag>
                     <Tag>{res.aiMode === "ai" ? "AI" : "heuristic"}</Tag>
                     <Tag>{res.count} commits</Tag><Tag>{res.mergeCount} merges</Tag>
                     <span className="ml-1 flex -space-x-1">{res.authors.slice(0, 4).map((a) => <span key={a.email} className="rounded-full ring-2 ring-surface"><Avatar id={authorKey(a.email)} src={avatars[a.email.toLowerCase()]} size={20} /></span>)}</span>

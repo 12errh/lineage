@@ -489,6 +489,27 @@ describe('repository intake', () => {
     expect(within(dialog).getByRole('combobox', { name: 'From (exclusive)' }).textContent).toContain('main')
   })
 
+  it('shows a shallow history window and requests older history', async () => {
+    const baseFetch = vi.mocked(fetch).getMockImplementation()!
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (url === '/api/repos/repo-1') return jsonResponse({ ...SNAPSHOT, shallow: true })
+      if (url.startsWith('/api/repos/repo-1/commits?')) return jsonResponse({ ...GRAPH, shallow: true })
+      if (url === '/api/repos/repo-1/deepen' && init?.method === 'POST') {
+        return jsonResponse({ ...SNAPSHOT, shallow: true, totalCommits: 4 })
+      }
+      return baseFetch(input, init)
+    })
+
+    render(<App />)
+    await analyze()
+    fireEvent.click(await screen.findByRole('button', { name: /Open workspace/ }))
+    await screen.findAllByText("Merge branch 'feat/x'")
+    expect(screen.getByText('recent window')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Load older history' }))
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/repos/repo-1/deepen', { method: 'POST' }))
+  })
+
   it('rejects a non-GitHub URL without calling the API', () => {
     render(<App />)
     fireEvent.change(screen.getByLabelText('Repository URL'), { target: { value: 'zen proxy' } })

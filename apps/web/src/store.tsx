@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AUTHORS, resetAuthors, type Commit } from "./lib/data";
 import { adaptCommits, authorEntry, authorKey, type RepoSummary } from "./lib/adapt";
-import { createRepo, getAuthors, getAvatars, getCommitDetail, getCommitDiff, getCommits, getHealth, getInsights, getModules, getRepo, type RepoSnapshot } from "./lib/api";
+import { createRepo, deepenRepo, getAuthors, getAvatars, getCommitDetail, getCommitDiff, getCommits, getHealth, getInsights, getModules, getRepo, type RepoSnapshot } from "./lib/api";
 import { clearWorkspace, loadWorkspace, saveWorkspace } from "./lib/persist";
 import type { CommitDetail, FileDiff, GraphRow, InsightsResponse, ModuleGraphResponse } from "@raswar/shared";
 import type { Scope } from "./lib/chat";
@@ -24,6 +24,8 @@ interface Ctx {
   loadingMore: boolean;
   hasMore: boolean;
   loadMore: () => void;
+  deepening: boolean;
+  deepenHistory: () => Promise<void>;
   bySha: Record<string, Commit>;
   branches: string[];
   authors: typeof AUTHORS;
@@ -87,6 +89,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [total, setTotal] = useState(0);
   const [oldestSha, setOldestSha] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
+  const [deepening, setDeepening] = useState(false);
   const [bySha, setBySha] = useState<Record<string, Commit>>({});
   const rowsRef = useRef<GraphRow[]>([]);
   const nextOffsetRef = useRef(0);
@@ -330,6 +333,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     moreAbortRef.current = null;
     loadingMoreRef.current = false;
     setLoadingMore(false);
+    setDeepening(false);
     resetAuthors();
     setAuthors({});
     setAvatars({});
@@ -440,8 +444,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
   }, [repo, stage, restoring, filters, flash]);
 
+  const deepenHistory = useCallback(async () => {
+    const repoId = repo?.id;
+    if (!repoId || deepening) return;
+    setDeepening(true);
+    try {
+      const snapshot = await deepenRepo(repoId);
+      setRepo((prev) => prev ? { ...prev, ...snapshot, defaultBranch: snapshot.defaultBranch ?? prev.defaultBranch } : prev);
+      flash("Loaded older history");
+    } catch (error) {
+      flash(error instanceof Error ? error.message : "Could not load older history");
+    } finally {
+      setDeepening(false);
+    }
+  }, [repo, deepening, flash]);
+
   const value = useMemo<Ctx>(() => ({
-    stage, setStage, repo, enterWorkspace, commits, total, oldestSha, loadingMore, hasMore: commits.length < total, loadMore, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights,
+    stage, setStage, repo, enterWorkspace, commits, total, oldestSha, loadingMore, hasMore: commits.length < total, loadMore, deepening, deepenHistory, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights,
     view, setView, sha, selectCommit, file, setFile, mod, selectModule: setMod,
     details, patches, loadDetail, loadPatch,
     filters, setFilters: (f) => setF((p) => ({ ...p, ...f })), resetFilters: () => setF(NO_FILTERS),
@@ -450,7 +469,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setScopeKind: (k) => setScopeKind(k === "module" && !mod ? "global" : k),
     rangeScope, setRangeScope,
     llm, setLlm: (l) => setL((p) => ({ ...p, ...l })), runtime, settings, setSettings, toast, flash, restoring,
-  }), [stage, repo, enterWorkspace, commits, total, oldestSha, loadingMore, loadMore, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, rangeScope, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch, restoring]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [stage, repo, enterWorkspace, commits, total, oldestSha, loadingMore, loadMore, deepening, deepenHistory, bySha, branches, authors, avatars, graph, graphError, modules, modulesState, modulesError, loadModules, insights, insightsState, insightsError, loadInsights, view, sha, file, mod, filters, theme, palette, range, chat, scope.kind, rangeScope, llm, settings, toast, selectCommit, flash, details, patches, loadDetail, loadPatch, restoring]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return <C.Provider value={value}>{children}</C.Provider>;
 }

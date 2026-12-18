@@ -170,7 +170,7 @@ export function CommitList({ commits, loading, firstPaint }: { commits: Commit[]
                 </div>
               </div>
               <div className="hidden shrink-0 items-center gap-3 text-right sm:flex">
-                <span className="font-mono text-[12px] tabular-nums"><span className="text-ok">+{s.add}</span> <span className="text-err">−{s.del}</span></span>
+                {c.stats && <span className="font-mono text-[12px] tabular-nums"><span className="text-ok">+{s.add}</span> <span className="text-err">−{s.del}</span></span>}
                 <span className={cn("w-[52px] font-mono text-[12px]", c.sha === sha ? "text-ink" : "text-ink-4")}>{c.sha.slice(0, 7)}</span>
               </div>
             </div>

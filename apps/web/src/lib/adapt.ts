@@ -77,7 +77,7 @@ export function adaptCommits(
       message: row.subject,
       files: [],
       isMerge: row.isMerge,
-      stats: { files: row.stats.files, add: row.stats.additions, del: row.stats.deletions },
+      ...(row.statsAvailable === false ? {} : { stats: { files: row.stats.files, add: row.stats.additions, del: row.stats.deletions } }),
     }
   })
 
